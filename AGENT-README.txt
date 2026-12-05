@@ -1124,6 +1124,26 @@ model:
     PaintImageFilter, PictureImageFilter, ShaderImageFilter,
     TileImageFilter
 
+What the filter compiler records, for a backend that reads the model:
+    - DilateImageFilter / ErodeImageFilter RadiusX, RadiusY are floats in
+      user units, fractions kept (feMorphology radius="0.5"). The SkiaSharp
+      renderer rounds them at device scale.
+    - feTurbulence stitchTiles="stitch" sets the Perlin-noise shader's
+      TileSize to the primitive subregion (whole user units); noStitch
+      leaves it empty. The SkiaSharp renderer stitches with Skia's own
+      noise, which tiles seamlessly at that size.
+    - The lighting filters' LightColor is already in the colour space the
+      primitive works in: with color-interpolation-filters linearRGB (the
+      default) the lighting-color is converted to linearRGB, like the
+      primitive's inputs; with sRGB it is kept as written.
+    - MatrixConvolutionImageFilter and every lighting filter carry
+      `SKSize? KernelUnitLength { get; init; }` - feConvolveMatrix /
+      feDiffuseLighting / feSpecularLighting kernelUnitLength in user units,
+      or null when the attribute is absent or not a positive pair (one
+      device pixel per kernel step). The SkiaSharp renderer does not apply
+      it (Skia's filters have no such parameter); it is carried for other
+      backends.
+
 Path effects (abstract record SKPathEffect):
     DashPathEffect(float[] Intervals, float Phase)
 
@@ -1534,6 +1554,22 @@ COMMON PITFALLS TO AVOID
 17. DO NOT ship only the package on Linux/macOS/Windows without the matching
     SkiaSharp.NativeAssets.* package in the application project - it
     compiles and then fails at run time.
+
+18. DO NOT author an feImage map in place when the feImage references an
+    element of the same document. The element is drawn like a use element
+    in the filtered element's user space, translated by the primitive
+    subregion's origin (as browsers and the resvg test suite do), then
+    cropped to the subregion. A map meant to fill a filter region at
+    x="130" y="10" is authored at 0 0; authored at 130 10 it lands at
+    260 20, outside the region, and the feImage result is empty.
+
+19. DO NOT expect anything inside a reference cycle to be drawn. A pattern
+    painted inside its own content (directly or through other patterns,
+    masks, markers or use elements) is an invalid paint reference there - the
+    fallback colour of the paint applies, otherwise none; a marker inside its
+    own content is not drawn; a gradient whose xlink:href chain loops back
+    uses what the chain provides up to the repeat. Such documents load and
+    render; they never overflow the stack.
 
 
 ================================================================================

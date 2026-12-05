@@ -80,6 +80,9 @@ REPOSITORY LAYOUT
                                      OSXTheory, WindowsTheory, LinuxTestGate
       Assets/, TestAssets/,          test SVGs, fonts and reference images
       ChromeReference/
+      Assets/Svg/Filters/            filter documents authored for this
+                                     suite, each with the reference PNG
+                                     beside it (SvgFilterRenderingTests)
       Model/, ShimSkiaSharp/         per-area test folders
 
     tests/Tests/                     two loose sample files (see
@@ -95,6 +98,13 @@ REPOSITORY LAYOUT
                                      MAINTAINER-README.txt, README-INDEX.txt,
                                      README.md and THIRD-PARTY-NOTICES.txt;
                                      its Tests folder carries the test project
+
+    .gitattributes                   keeps every text file LF on checkout on
+                                     every platform; externals/ and the
+                                     third-party test assets are -text (kept
+                                     byte for byte - some resvg files are CRLF
+                                     upstream); images, fonts and packages
+                                     are declared binary
 
     global.json                      selects the Microsoft.Testing.Platform
                                      test runner. Does NOT pin an SDK version.
@@ -176,6 +186,20 @@ Common/LinuxTestGate.cs gate them:
 A pixel-comparison failure on Linux is therefore not automatically a
 regression; reproduce it on macOS before treating it as one.
 
+THE SKIP LIST - the Skip = "TODO" rows in resvgTests and W3CTestSuiteTests
+came from upstream as its list of cases that did not pass yet. When a change
+makes such a row pass at its threshold, remove its Skip in the same change, so
+that the row guards the fix from then on (rows that need macOS text
+rasterization stay gated by LinuxTestGate, not by Skip).
+
+OWN FILTER RENDER TESTS - SvgFilterRenderingTests renders the documents in
+Assets/Svg/Filters (authored for this suite, no third-party content, no text)
+at scale 1 and compares each with the PNG beside it, plus pixel checks that
+pin the behavior the document exists for. These run on every platform. The
+PNGs were produced by this library's renderer and checked by eye; when a
+deliberate rendering change moves one, regenerate it with SKSvg.Save at scale
+1 on a transparent background, look at it, and say why in the commit.
+
 
 PACKAGING AND PUBLISHING
 ========================
@@ -221,6 +245,64 @@ Namespace mapping applied to every ported file:
 Every ported file keeps its upstream copyright header and carries a
 "//Was previously: namespace <upstream>;" comment on its namespace line.
 Preserve both when editing; never fabricate a header on a genuinely new file.
+
+BEHAVIOR THAT DEPARTS FROM UPSTREAM inside a ported file is marked where it
+happens with a "//was previously: <upstream code or behavior>" comment, so a
+diff against Svg.Skia can be read line by line. The departures so far, all in
+the SVG filter compiler (SceneGraph/SvgSceneFilterContext.cs) and its drawing
+model (ShimSkiaSharp/SKImageFilter.cs):
+  - feTurbulence stitchTiles="stitch" sets the noise shader's tile size to the
+    primitive subregion (upstream: a TODO that left it empty, so stitch and
+    noStitch compiled to the same shader).
+  - feMorphology radii are carried as floats (DilateImageFilter /
+    ErodeImageFilter RadiusX/RadiusY and the shim CreateDilate/CreateErode
+    factories); upstream truncated them to whole user units, so radius 0.5
+    did nothing. SkiaModel hands them to SkiaSharp's float overloads, which
+    round at device scale.
+  - The lighting primitives convert lighting-color to linearRGB when the
+    primitive works in linearRGB (FilterEffectsService.SRGBToLinear, the same
+    8-bit table the inputs are converted with); upstream used the sRGB value
+    as written in every colour space.
+  - kernelUnitLength of feConvolveMatrix and the lighting primitives is
+    carried in the model (KernelUnitLength init property on
+    MatrixConvolutionImageFilter and every lighting filter; upstream: a
+    TODO). SkiaModel does not apply it - Skia's native filters have no such
+    parameter.
+  - feImage of an element of the same document is compiled as a use of that
+    element placed at the primitive subregion's origin, in a copy of the
+    document whose original content is moved into a definitions element, and
+    cropped to the subregion (browser / resvg-suite behavior). Upstream
+    measured the element, fitted its bounds into the subregion and recorded
+    the picture at the user-space origin while cropping to the subregion, so
+    any subregion away from the origin showed the wrong part or nothing. A
+    thread-local depth guard stops a referenced element whose filter leads
+    back to the same feImage from recursing without end.
+
+REFERENCE CYCLES (not filter-specific). A malformed or hostile document must
+never overflow the stack - that ends the host process and cannot be caught.
+Departures from upstream for this, each marked "//was previously:":
+  - Pattern and marker content are compiled under SceneGraph/
+    SvgSceneReferenceGuard (thread-local set of resources being compiled +
+    a nesting limit + RuntimeHelpers.TryEnsureSufficientExecutionStack). A
+    pattern painted inside its own content (directly or through patterns,
+    masks, markers or use) is an invalid reference: fallback colour, else
+    none. A marker inside its own content is not drawn.
+  - The xlink:href chains of patterns (SvgPatternPaintStateResolver) and
+    gradients (SvgScenePaintingService) end at the first repeat; upstream
+    only stopped when the chain came back to its first element.
+  - A gradient whose href chain closes a cycle is rendered from a detached,
+    href-free copy carrying the first value of each attribute along the chain
+    and the first stops (browser / resvg behaviour). Reason: the
+    CodeBrix.SvgParse gradient property getters fall back to the referenced
+    gradient's same property, evaluated eagerly, so on a cycle they recurse
+    without end; this repository must never call them on a cyclic chain.
+  - SvgSceneCompiler.CompileElementNode gives up on a subtree when the stack
+    is nearly exhausted - the backstop for any cycle no specific guard sees.
+Already guarded upstream and kept: use (HasRecursiveReference), clip-path
+chains (the uris set in SvgSceneClipCompiler), masks (SvgSceneDocument's
+resolving-mask set), marker properties (HasRecursiveReference), filter href
+chains (GetLinkedFilter), external image/feImage documents (the references
+set). ReferenceCycleRenderingTests covers each kind with authored documents.
 
 externals/ - VENDORED UPSTREAM TEST CORPORA, not source code and not part of
 any package. Two third-party SVG suites (a resvg corpus under MPL-2.0 and the

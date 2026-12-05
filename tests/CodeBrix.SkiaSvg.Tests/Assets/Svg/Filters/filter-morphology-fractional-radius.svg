@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">
+  <!-- feMorphology with a fractional radius: radius="0.5" is one device pixel at scale 1
+       (the radius is rounded at device scale, not truncated to 0 in user units).
+       Left: a 2-unit bar dilated to 4 pixels. Right: an 8-unit bar eroded to 6 pixels. -->
+  <filter id="dilate-half" filterUnits="userSpaceOnUse" x="0" y="0" width="60" height="60">
+    <feMorphology operator="dilate" radius="0.5"/>
+  </filter>
+  <filter id="erode-half" filterUnits="userSpaceOnUse" x="60" y="0" width="60" height="60">
+    <feMorphology operator="erode" radius="0.5"/>
+  </filter>
+  <rect x="29" y="10" width="2" height="40" fill="#000" filter="url(#dilate-half)"/>
+  <rect x="86" y="10" width="8" height="40" fill="#000" filter="url(#erode-half)"/>
+</svg>

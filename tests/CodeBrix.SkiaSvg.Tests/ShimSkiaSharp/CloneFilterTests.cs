@@ -454,4 +454,55 @@ public class CloneFilterTests
         Assert.Equal(SKRect.Create(1, 2, 3, 4), typed.Src);
         Assert.Equal(SKRect.Create(5, 6, 7, 8), typed.Dst);
     }
+
+    [Fact]
+    public void SKImageFilter_DeepClone_ClonesFractionalMorphologyRadii()
+    {
+        //Arrange
+        var dilate = SKImageFilter.CreateDilate(0.5f, 1.25f, CloneTestData.CreateLeafImageFilter());
+        var erode = SKImageFilter.CreateErode(2.75f, 0.25f, CloneTestData.CreateLeafImageFilter());
+
+        //Act
+        var dilateClone = Assert.IsType<DilateImageFilter>(dilate.DeepClone());
+        var erodeClone = Assert.IsType<ErodeImageFilter>(erode.DeepClone());
+
+        //Assert
+        Assert.Equal(0.5f, dilateClone.RadiusX);
+        Assert.Equal(1.25f, dilateClone.RadiusY);
+        Assert.Equal(2.75f, erodeClone.RadiusX);
+        Assert.Equal(0.25f, erodeClone.RadiusY);
+    }
+
+    [Fact]
+    public void SKImageFilter_DeepClone_ClonesKernelUnitLength()
+    {
+        //Arrange
+        var kernelUnitLength = new SKSize(2f, 3f);
+        var input = CloneTestData.CreateLeafImageFilter();
+        var filters = new SKImageFilter[]
+        {
+            new MatrixConvolutionImageFilter(new SKSizeI(1, 1), new[] { 1f }, 1f, 0f, new SKPointI(0, 0), SKShaderTileMode.Clamp, true, input, null) { KernelUnitLength = kernelUnitLength },
+            new DistantLitDiffuseImageFilter(new SKPoint3(1, 2, 3), new SKColor(1, 2, 3, 4), 1f, 2f, input, null) { KernelUnitLength = kernelUnitLength },
+            new DistantLitSpecularImageFilter(new SKPoint3(1, 2, 3), new SKColor(1, 2, 3, 4), 1f, 2f, 3f, input, null) { KernelUnitLength = kernelUnitLength },
+            new PointLitDiffuseImageFilter(new SKPoint3(1, 2, 3), new SKColor(1, 2, 3, 4), 1f, 2f, input, null) { KernelUnitLength = kernelUnitLength },
+            new PointLitSpecularImageFilter(new SKPoint3(1, 2, 3), new SKColor(1, 2, 3, 4), 1f, 2f, 3f, input, null) { KernelUnitLength = kernelUnitLength },
+            new SpotLitDiffuseImageFilter(new SKPoint3(1, 2, 3), new SKPoint3(4, 5, 6), 1f, 2f, new SKColor(1, 2, 3, 4), 3f, 4f, input, null) { KernelUnitLength = kernelUnitLength },
+            new SpotLitSpecularImageFilter(new SKPoint3(1, 2, 3), new SKPoint3(4, 5, 6), 1f, 2f, new SKColor(1, 2, 3, 4), 3f, 4f, 5f, input, null) { KernelUnitLength = kernelUnitLength },
+        };
+
+        //Act
+        var clones = new SKImageFilter[filters.Length];
+        for (var i = 0; i < filters.Length; i++)
+        {
+            clones[i] = filters[i].DeepClone();
+        }
+
+        //Assert
+        for (var i = 0; i < filters.Length; i++)
+        {
+            Assert.NotSame(filters[i], clones[i]);
+            Assert.Equal(filters[i].GetType(), clones[i].GetType());
+            Assert.Equal(kernelUnitLength, (SKSize?)clones[i].GetType().GetProperty("KernelUnitLength").GetValue(clones[i]));
+        }
+    }
 }

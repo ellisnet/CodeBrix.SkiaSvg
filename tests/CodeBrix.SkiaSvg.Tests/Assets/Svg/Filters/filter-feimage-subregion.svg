@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="240" height="160" viewBox="0 0 240 160">
+  <!-- feImage of a local element in a filterUnits="userSpaceOnUse" filter whose region does not
+       start at the origin. The element is drawn like a use element, translated by the primitive
+       subregion's origin (browsers and the resvg test suite), so a map authored at 0 0 fills the
+       region wherever the region is. Left: region at 10 10. Right: region at 130 10. -->
+  <defs>
+    <rect id="map" x="0" y="0" width="100" height="140" fill="#008000"/>
+    <filter id="left" filterUnits="userSpaceOnUse" x="10" y="10" width="100" height="140">
+      <feImage xlink:href="#map"/>
+    </filter>
+    <filter id="right" filterUnits="userSpaceOnUse" x="130" y="10" width="100" height="140">
+      <feImage xlink:href="#map"/>
+    </filter>
+  </defs>
+  <rect x="10" y="10" width="100" height="140" fill="#ff0000" filter="url(#left)"/>
+  <rect x="130" y="10" width="100" height="140" fill="#ff0000" filter="url(#right)"/>
+</svg>

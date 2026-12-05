@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60">
+  <!-- lighting-color follows color-interpolation-filters: a flat surface lit straight from above
+       returns the light colour, so both panels show the same mid grey (#808080). Left: the
+       primitive works in linearRGB (the light is converted like the inputs). Right: sRGB. -->
+  <filter id="linear" x="0" y="0" width="1" height="1" color-interpolation-filters="linearRGB">
+    <feDiffuseLighting lighting-color="#808080" surfaceScale="0" diffuseConstant="1">
+      <feDistantLight azimuth="0" elevation="90"/>
+    </feDiffuseLighting>
+  </filter>
+  <filter id="srgb" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB">
+    <feDiffuseLighting lighting-color="#808080" surfaceScale="0" diffuseConstant="1">
+      <feDistantLight azimuth="0" elevation="90"/>
+    </feDiffuseLighting>
+  </filter>
+  <rect x="0" y="0" width="60" height="60" fill="#000" filter="url(#linear)"/>
+  <rect x="60" y="0" width="60" height="60" fill="#000" filter="url(#srgb)"/>
+</svg>

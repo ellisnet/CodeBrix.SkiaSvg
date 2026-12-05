@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120" viewBox="0 0 240 120">
+  <!-- feTurbulence stitchTiles: one 60 x 60 noise tile (made opaque) repeated by feTile across the row.
+       Top row: stitchTiles="stitch" - the tile repeats without seams.
+       Bottom row: stitchTiles="noStitch" - a visible seam every 60 user units. -->
+  <filter id="stitched" filterUnits="userSpaceOnUse" x="0" y="0" width="240" height="60" color-interpolation-filters="sRGB">
+    <feTurbulence type="turbulence" baseFrequency="0.07" numOctaves="1" seed="3" stitchTiles="stitch"
+                  x="0" y="0" width="60" height="60"/>
+    <feColorMatrix type="matrix" values="3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 0 1" result="tile"/>
+    <feTile in="tile"/>
+  </filter>
+  <filter id="plain" filterUnits="userSpaceOnUse" x="0" y="60" width="240" height="60" color-interpolation-filters="sRGB">
+    <feTurbulence type="turbulence" baseFrequency="0.07" numOctaves="1" seed="3" stitchTiles="noStitch"
+                  x="0" y="60" width="60" height="60"/>
+    <feColorMatrix type="matrix" values="3 0 0 0 0  0 3 0 0 0  0 0 3 0 0  0 0 0 0 1" result="tile"/>
+    <feTile in="tile"/>
+  </filter>
+  <rect x="0" y="0" width="240" height="60" filter="url(#stitched)"/>
+  <rect x="0" y="60" width="240" height="60" filter="url(#plain)"/>
+</svg>
