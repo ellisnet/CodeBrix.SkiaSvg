@@ -86,6 +86,19 @@ https://github.com/ellisnet/CodeBrix.SkiaSvg/issues
     License and the 3-clause BSD License; see
     https://www.w3.org/copyright/test-suites-licenses/.
 
+    NOT under the W3C licences: the suite's resources/ folder also carries
+    fonts from other sources, redistributed with it unchanged and used here
+    only as test input:
+      - SVGFreeSans*.svg and FreeSerif*.svg - SVG fonts made from GNU FreeFont
+        (http://www.gnu.org/software/freefont/), GNU General Public License
+        version 3 or later with the GNU FreeFont font exception, as stated in
+        the suite's resources/gnufreefonts.xml;
+      - ZC*.svg ("Copyright (c) Tim Ahrens, 2003. All rights reserved."; no
+        licence stated) and anglepoi.woff / Blocky.svg / Blocky.woff (licence
+        not identified).
+    The copy tests/CodeBrix.SkiaSvg.Tests/Assets/resources/SVGFreeSans.svg is
+    one of those GNU FreeFont files (see Assets/Svg/THIRD-PARTY-NOTICES.txt).
+
 ================================================================================
 
 END OF THIRD-PARTY SOFTWARE NOTICES AND INFORMATION

@@ -43,8 +43,9 @@ CodeBrix.SkiaSvg library.
 2. W3C SVG 1.1 Test Suite files
    Files: painting-marker-04-f.svg, painting-marker-05-f.svg,
           painting-marker-07-f.svg, painting-marker-properties-01-f.svg,
-          text-tspan-02-b.svg, struct-frag-04-t.svg, animate-elem-38-t.svg,
-          ../resources/SVGFreeSans.svg
+          text-tspan-02-b.svg, struct-frag-04-t.svg, animate-elem-38-t.svg
+          (../resources/SVGFreeSans.svg, which these documents reference, is
+          NOT under this licence - see the GNU FreeFont entry below)
    Source: https://www.w3.org/Graphics/SVG/Test/20110816/
    Copyright: Copyright 2009 World Wide Web Consortium, (Massachusetts
               Institute of Technology, European Research Consortium for
@@ -95,7 +96,8 @@ CodeBrix.SkiaSvg library.
 
 3. resvg test SVG file
    File: e-mask-023.svg
-   Source: https://github.com/nicknamefordev/resvg (tests/svg directory)
+   Source: https://github.com/wieslawsoltes/resvg (tests/svg directory), commit
+           a739aef5d01360ec238c886bc50674f31458df00
    Copyright: Copyright resvg contributors
    License: Mozilla Public License 2.0 (MPL-2.0)
 
@@ -106,6 +108,24 @@ CodeBrix.SkiaSvg library.
    As permitted by MPL-2.0 Section 3.3, this file is included as part of a
    Larger Work (the CodeBrix.SkiaSvg test suite) and is used solely for
    testing purposes.
+
+================================================================================
+
+4. GNU FreeFont (SVG font ../resources/SVGFreeSans.svg)
+   Files: ../resources/SVGFreeSans.svg - an SVG font made from GNU FreeFont's
+          FreeSans, as distributed with the W3C SVG 1.1 Test Suite
+          (resources/SVGFreeSans.svg, described there by gnufreefonts.xml)
+   Source: http://www.gnu.org/software/freefont/
+   License: GNU General Public License, version 3 or (at your option) any
+            later version, with the GNU FreeFont font exception:
+            "As a special exception, if you create a document which uses
+            this font, and embed this font or unaltered portions of this
+            font into the document, this font does not by itself cause the
+            resulting document to be covered by the GNU General Public
+            License."
+            See http://www.gnu.org/software/freefont/license.html
+   Use: test asset only; never part of any NuGet package or redistributable
+        output of CodeBrix.SkiaSvg.
 
 ================================================================================
 

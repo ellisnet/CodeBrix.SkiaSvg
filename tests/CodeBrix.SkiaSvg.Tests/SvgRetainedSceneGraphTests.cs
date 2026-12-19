@@ -1114,10 +1114,7 @@ public class SvgRetainedSceneGraphTests : SvgUnitTest
     public void RetainedSceneGraph_CompilesSelectedW3CDocumentsWithoutDrawableBridge(string fileName)
     {
         var svgPath = GetW3CTestSvgPath(fileName);
-        if (!File.Exists(svgPath))
-        {
-            return;
-        }
+        Assert.True(File.Exists(svgPath), svgPath);
 
         using var svg = new SKSvg();
         using var _ = svg.Load(svgPath);
@@ -1129,10 +1126,7 @@ public class SvgRetainedSceneGraphTests : SvgUnitTest
     public void RetainedSceneGraph_CompilesW3CEmbeddedImageCycleDocumentWithoutRecursing()
     {
         var svgPath = GetW3CTestSvgPath("struct-image-12-b.svg");
-        if (!File.Exists(svgPath))
-        {
-            return;
-        }
+        Assert.True(File.Exists(svgPath), svgPath);
 
         using var svg = new SKSvg();
         using var _ = svg.Load(svgPath);
@@ -1148,10 +1142,7 @@ public class SvgRetainedSceneGraphTests : SvgUnitTest
     public void RetainedSceneGraph_CompilesResvgSelfRecursiveMaskDocumentWithoutRecursing()
     {
         var svgPath = GetResvgSvgPath("e-mask-023.svg");
-        if (!File.Exists(svgPath))
-        {
-            return;
-        }
+        Assert.True(File.Exists(svgPath), svgPath);
 
         using var svg = new SKSvg();
         using var _ = svg.Load(svgPath);
@@ -1643,10 +1634,7 @@ public class SvgRetainedSceneGraphTests : SvgUnitTest
     public void CreateRetainedSceneGraphPicture_MatchesCurrentPicture_ForSelectedW3CDocuments(string fileName)
     {
         var svgPath = GetW3CTestSvgPath(fileName);
-        if (!File.Exists(svgPath))
-        {
-            return;
-        }
+        Assert.True(File.Exists(svgPath), svgPath);
 
         using var svg = new SKSvg();
         using var _ = svg.Load(svgPath);
@@ -1705,7 +1693,7 @@ public class SvgRetainedSceneGraphTests : SvgUnitTest
 
     private static string GetW3CTestSvgPath(string fileName)
     {
-        return Path.Combine("Assets", "Svg", fileName);
+        return Path.Combine("..", "..", "..", "..", "..", "externals", "W3C_SVG_11_TestSuite", "W3C_SVG_11_TestSuite", "svg", fileName);
     }
 
     private static string GetResvgSvgPath(string fileName)

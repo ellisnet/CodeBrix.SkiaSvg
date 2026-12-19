@@ -168,7 +168,7 @@ public static class SKPictureExtensions
     /// <param name="background">The background color.</param>
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
-    /// <returns><c>true</c> if the XPS was written successfully; otherwise, <c>false</c>.</returns>
+    /// <returns><c>true</c> if the XPS was written successfully; otherwise (also where Skia has no XPS backend - every platform but Windows), <c>false</c>.</returns>
     public static bool ToXps(this SkiaSharp.SKPicture skPicture, string path, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
         var width = skPicture.CullRect.Width * scaleX;
@@ -177,11 +177,14 @@ public static class SKPictureExtensions
         {
             return false;
         }
-        using var skFileWStream = new SkiaSharp.SKFileWStream(path);
-        using var skDocument = SkiaSharp.SKDocument.CreateXps(skFileWStream, SkiaSharp.SKDocument.DefaultRasterDpi);
-        using var skCanvas = skDocument.BeginPage(width, height);
-        Draw(skPicture, background, scaleX, scaleY, skCanvas);
-        skDocument.Close();
+        // Written in memory first: Skia has an XPS backend on Windows only, and where it has none no file is created.
+        //was previously: the document was written straight into an SKFileWStream on the path, so where Skia has no XPS backend the file was created empty and the null document threw
+        using var memory = new MemoryStream();
+        if (!ToXps(skPicture, memory, background, scaleX, scaleY))
+        {
+            return false;
+        }
+        File.WriteAllBytes(path, memory.ToArray());
         return true;
     }
 
@@ -191,7 +194,7 @@ public static class SKPictureExtensions
     /// <param name="background">The background color.</param>
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
-    /// <returns><c>true</c> if the XPS was written successfully; otherwise, <c>false</c>.</returns>
+    /// <returns><c>true</c> if the XPS was written successfully; otherwise (also where Skia has no XPS backend - every platform but Windows), <c>false</c>.</returns>
     public static bool ToXps(this SkiaSharp.SKPicture skPicture, Stream stream, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
         var width = skPicture.CullRect.Width * scaleX;
@@ -201,6 +204,10 @@ public static class SKPictureExtensions
             return false;
         }
         using var skDocument = SkiaSharp.SKDocument.CreateXps(stream, SkiaSharp.SKDocument.DefaultRasterDpi);
+        if (skDocument is null) //was previously: no check - SKDocument.CreateXps returns null where Skia has no XPS backend (everywhere but Windows), and BeginPage then threw
+        {
+            return false;
+        }
         using var skCanvas = skDocument.BeginPage(width, height);
         Draw(skPicture, background, scaleX, scaleY, skCanvas);
         skDocument.Close();

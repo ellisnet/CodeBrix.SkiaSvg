@@ -5,7 +5,8 @@ CodeBrix.SkiaSvg.Tests project. They are not included in any NuGet package
 or redistributable output of the CodeBrix.SkiaSvg library.
 
 These font files were obtained from the resvg test suite:
-https://github.com/nicknamefordev/resvg (tests/fonts directory)
+https://github.com/wieslawsoltes/resvg (tests/fonts directory; a fork of
+https://github.com/RazrFalcon/resvg), commit a739aef5d01360ec238c886bc50674f31458df00
 
 The original copyright notices and the licenses under which those fonts were
 received are set forth below.
@@ -23,6 +24,7 @@ received are set forth below.
 2. M PLUS 1p
    File: MPLUS1p-Regular.ttf
    Source: https://github.com/coz-m/MPLUS_FONTS
+   Copyright: Copyright 2016 The M+ Project Authors.
    License: SIL Open Font License, Version 1.1
 
 ================================================================================
@@ -59,6 +61,8 @@ received are set forth below.
 6. Yellowtail
    File: Yellowtail-Regular.ttf
    Source: https://github.com/googlefonts/yellowtail
+   Copyright: Copyright (c) 2011 by Brian J. Bonislawsky DBA Astigmatic (AOETI).
+              All rights reserved. Available under the Apache 2.0 licence.
    License: Apache License, Version 2.0
 
 ================================================================================
