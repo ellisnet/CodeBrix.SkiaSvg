@@ -76,7 +76,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="CodeBrix.SvgParse.MsplLicenseForever" Version="1.0.340.461" />
+    <PackageReference Include="CodeBrix.SvgParse.MsplLicenseForever" Version="1.0.353.1380" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="HarfBuzzSharp" Version="15.0.0.100" />
     <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
