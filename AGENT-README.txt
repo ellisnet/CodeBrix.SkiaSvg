@@ -1770,6 +1770,16 @@ SVG 2 and CSS, NOT supported:
     queries: the rules inside @media have no effect, whatever its condition
   - the color, style and thickness of text-decoration; its lines are drawn
 
+White space in text. Unless xml:space="preserve" is set, tabs and new lines are
+spaces, white space at the start and the end of the text element is left out, and
+the rest is collapsed to one space over the whole element, across tspan, a, tref
+and textPath: "<tspan>Log </tspan><tspan> in</tspan>" is "Log in". The space
+belongs to the element that has it first. The values of x, y, dx, dy and rotate
+belong to the characters that are left, spaces included, so
+"A<tspan x="50"> B</tspan>" puts the space at 50 and B behind it. A no-break
+space (&#160;) is a letter and is never left out.
+  - A new line is a space, as in browsers; SVG 1.1 leaves it out.
+
 Known differences in text. The letters are drawn by the text rasterizer of
 Skia for the platform, so their edges, and their places by a fraction of a
 pixel, differ from browsers and between platforms. Beside that:

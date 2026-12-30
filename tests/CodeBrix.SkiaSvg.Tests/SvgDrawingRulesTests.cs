@@ -143,6 +143,112 @@ public class SvgDrawingRulesTests : SvgUnitTest
     }
 
     [Theory]
+    // an element with a position or a shift of its own: the space before it, or at its start, stays
+    [InlineData("""<tspan>I </tspan><tspan dy="5">I</tspan>""", """<tspan>I </tspan><tspan dy="5">I</tspan>""")]
+    [InlineData("""<tspan>I</tspan><tspan dy="5"> I</tspan>""", """<tspan>I</tspan><tspan dy="5"> I</tspan>""")]
+    [InlineData("""I<tspan dx="3"> I </tspan> I""", """I<tspan dx="3"> I </tspan>I""")]
+    [InlineData("""<tspan>I </tspan><tspan baseline-shift="super"> I</tspan>""", """<tspan>I </tspan><tspan baseline-shift="super">I</tspan>""")]
+    [InlineData("""<tspan>I </tspan><tspan y="70">I</tspan>""", """<tspan>I </tspan><tspan y="70">I</tspan>""")]
+    // the values of x belong to the characters that are left, a space among them
+    [InlineData("""<tspan>I</tspan><tspan x="50"> I</tspan>""", """<tspan>I</tspan><tspan x="50"> I</tspan>""")]
+    [InlineData("""<tspan>I </tspan><tspan x="50"> I</tspan>""", """<tspan>I </tspan><tspan x="50">I</tspan>""")]
+    [InlineData("""<tspan dx="0 0 9">I </tspan> <tspan> I</tspan>""", """<tspan dx="0 0 9">I </tspan><tspan>I</tspan>""")]
+    // elements inside others, a links, elements that are empty or not drawn
+    [InlineData("""I <a><tspan>I</tspan></a>""", """I <a><tspan>I</tspan></a>""")]
+    [InlineData("""<a>I </a><a> I</a>""", """<a>I </a><a>I</a>""")]
+    [InlineData("""<tspan>I </tspan><tspan/><tspan> I</tspan>""", """<tspan>I </tspan><tspan/><tspan>I</tspan>""")]
+    [InlineData("""<tspan>I </tspan><tspan display="none">M</tspan><tspan>I</tspan>""", """<tspan>I </tspan><tspan>I</tspan>""")]
+    [InlineData("""<tspan>I </tspan><tspan systemLanguage="xx">M</tspan>I""", """<tspan>I </tspan>I""")]
+    // the no-break space is no white space
+    [InlineData("""I<tspan>&#160;&#160; I</tspan>""", """I<tspan>&#160;&#160; I</tspan>""")]
+    [InlineData("""&#160;I""", """&#160;I""")]
+    // white space alone inside an a element, beside its child elements and between comments
+    [InlineData("""I<a> </a>I""", """I<a> </a>I""")]
+    [InlineData("""I<a> <tspan>I</tspan></a>""", """I<a> <tspan>I</tspan></a>""")]
+    [InlineData("""I<a><tspan>I</tspan> </a>I""", """I<a><tspan>I</tspan> </a>I""")]
+    [InlineData("""I<a><a> </a></a>I""", """I<a><a> </a></a>I""")]
+    [InlineData("""<tspan>I<a> </a>I</tspan>""", """<tspan>I<a> </a>I</tspan>""")]
+    [InlineData("""I<a><!-- a --> <!-- b --></a>I""", """I<a> </a>I""")]
+    [InlineData("""I <a> </a> I""", """I <a></a>I""")]
+    // title and desc are not text, wherever they stand
+    [InlineData("""I<title>M</title>I""", """I<tspan/>I""")]
+    [InlineData("""<tspan>I<desc>M</desc></tspan>I""", """<tspan>I</tspan>I""")]
+    [InlineData("""I<a> <title>M</title> <tspan>I</tspan> </a>I""", """I<a> <tspan>I</tspan> </a>I""")]
+    [InlineData("""<a> <title>M</title> <tspan>I</tspan> </a>""", """<a><tspan>I</tspan></a>""")]
+    // nor is what stands in metadata, script, style, an animation element or an element that has no place in a text
+    [InlineData("""I<metadata>M</metadata>I""", """I<tspan/>I""")]
+    [InlineData("""I<script>M</script>I""", """I<tspan/>I""")]
+    [InlineData("""I<style>M</style>I""", """I<tspan/>I""")]
+    [InlineData("""I<set attributeName="opacity" to="1">M</set>I""", """I<tspan/>I""")]
+    [InlineData("""I<animate attributeName="opacity" from="1" to="1" dur="1s">M</animate>I""", """I<tspan/>I""")]
+    [InlineData("""<a><metadata>M</metadata><tspan>I</tspan></a>""", """<a><tspan>I</tspan></a>""")]
+    [InlineData("""<tspan>I <style>M</style></tspan> <script>M</script> I""", """<tspan>I </tspan>I""")]
+    [InlineData("""I<rect>M</rect>I""", """I<tspan/>I""")]
+    [InlineData("""I<defs>M</defs>I""", """I<tspan/>I""")]
+    // altGlyph is text, and the space before it stays
+    [InlineData("""I <altGlyph>M</altGlyph>""", """I <altGlyph>M</altGlyph>""")]
+    [InlineData("""<tspan>I </tspan><altGlyph>M</altGlyph>""", """<tspan>I </tspan><altGlyph>M</altGlyph>""")]
+    [InlineData("""<a>I </a> <altGlyph> M</altGlyph>""", """<a>I </a><altGlyph>M</altGlyph>""")]
+    public void white_space_is_collapsed_over_the_whole_text(string body, string collapsed)
+    {
+        //Arrange: the same text with the white space that is left, and all of it kept
+        const string Path = """<path id="p" d="M5 90H100" fill="none"/>""";
+        var documents = new[]
+        {
+            """<text x="5" y="40" font-family="Noto Sans" font-size="16"{1}>{0}</text>""",
+            """<text x="95" y="40" text-anchor="end" font-family="Noto Sans" font-size="16"{1}>{0}</text>""",
+            """<text x="5" y="40" textLength="60" font-family="Noto Sans" font-size="16"{1}>{0}</text>""",
+            """<text x="40" y="5" writing-mode="tb" font-family="Noto Sans" font-size="16"{1}>{0}</text>""",
+            """<text x="5" y="40" text-decoration="underline" font-family="Noto Sans" font-size="16"{1}>{0}</text>""",
+            Path + """<text font-family="Noto Sans" font-size="16"{1}><textPath xlink:href="#p"{1}>{0}</textPath></text>""",
+            Path + """<text x="5" y="40" font-family="Noto Sans" font-size="16"{1}>I<textPath xlink:href="#p"{1}>{0}</textPath></text>""",
+        };
+
+        foreach (var document in documents)
+        {
+            //Act
+            using var actual = Draw(string.Format(document, "  " + body + "  ", string.Empty));
+            using var expected = Draw(string.Format(document, (document.Contains(">I<", StringComparison.Ordinal) ? " " : string.Empty) + collapsed, " xml:space=\"preserve\""));
+
+            //Assert
+            Assert.True(CountInk(expected, 0, 100) > 0);
+            Assert.True(actual.Pixels.AsSpan().SequenceEqual(expected.Pixels), document);
+        }
+    }
+
+    [Fact]
+    public void tref_takes_all_character_data_of_the_element_it_names()
+    {
+        //Arrange: SVG 1.1, 10.6
+        const string Text = """<defs><text id="r">A<title>B</title><tspan>C</tspan></text></defs><text x="5" y="50" font-family="Noto Sans" font-size="24">{0}</text>""";
+
+        //Act
+        using var reference = Draw(string.Format(Text, """<tref xlink:href="#r"/>"""));
+        using var letters = Draw(string.Format(Text, "ABC"));
+        using var withTitle = Draw(string.Format(Text, """I<tref xlink:href="#r"> <title>M</title> </tref>I"""));
+        using var withoutTitle = Draw(string.Format(Text, """I<tref xlink:href="#r"/>I"""));
+
+        //Assert: but the title of the tref itself is not text
+        Assert.True(CountInk(letters, 0, 100) > 0);
+        Assert.Equal(letters.Pixels, reference.Pixels);
+        Assert.Equal(withoutTitle.Pixels, withTitle.Pixels);
+    }
+
+    [Fact]
+    public void default_and_preserved_white_space_in_one_text_are_as_wide_as_the_suite_says()
+    {
+        //Act: e-tspan-010, where the second text has to cover the first one
+        using var whole = Draw("""<text x="0" y="40" font-family="Noto Sans" font-size="11" xml:space="preserve">  Text  Text   Text  </text>""");
+        using var parts = Draw("""<text x="0" y="40" font-family="Noto Sans" font-size="11" xml:space="preserve">  Text  <tspan xml:space="default">  Text  </tspan>  Text  </text>""");
+
+        //Assert
+        var (left, _, right, _) = Box(parts);
+        var expected = Box(whole);
+        Assert.InRange(left, expected.Left - 1, expected.Left + 1);
+        Assert.InRange(right, expected.Right - 1, expected.Right + 1);
+    }
+
+    [Theory]
     [InlineData("letter-spacing=\"3\"")]
     [InlineData("word-spacing=\"3\"")]
     public void spacing_leaves_the_letters_of_an_arabic_word_joined(string spacing)

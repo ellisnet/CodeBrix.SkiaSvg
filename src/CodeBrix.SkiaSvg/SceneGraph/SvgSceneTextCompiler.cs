@@ -14,6 +14,9 @@ namespace CodeBrix.SkiaSvg; //Was previously: namespace Svg.Skia;
 internal static class SvgSceneTextCompiler
 {
     private static readonly Regex s_multipleSpaces = new(@" {2,}", RegexOptions.Compiled);
+
+    // The white space of XML; a no-break space is a letter.
+    private static readonly char[] s_whitespace = { ' ', '\t', '\r', '\n' };
     private static readonly Regex s_numberPrefix = new(@"^[+-]?(?:(?:\d+\.\d*)|(?:\d+)|(?:\.\d+))(?:[eE][+-]?\d+)?", RegexOptions.Compiled);
     private const int MaxEllipseSteps = 128;
     private const float FullCircleRadians = 2f * (float)Math.PI;
@@ -635,10 +638,10 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var appendedTextPathClip = AppendTextPathClip(svgTextPath, ref currentX, ref currentY, useInitialPosition, viewport, assetLoader, path);
+                    var trimsTextPath = trimLeadingWhitespace || previousEndedWithSpace;
+                    var appendedTextPathClip = AppendTextPathClip(svgTextPath, ref currentX, ref currentY, useInitialPosition, trimsTextPath, viewport, assetLoader, path);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextPath);
+                    PassWhitespace(svgTextPath, trimsTextPath, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     if (appendedTextPathClip == TextPathRenderResult.MissingGeometry &&
                         ShouldAbortFollowingContentAfterFailedTextPath(contentNodeList, nodeIndex))
                     {
@@ -719,7 +722,9 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace || StartsPositionedTextChunk(svgTextSpan);
+                    //was previously: also when the child had x, y, dx, dy or a baseline-shift, so the space between it and
+                    // the text before it was lost
+                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace;
                     AppendTextClipPathBase(
                         svgTextSpan,
                         ref currentX,
@@ -734,8 +739,7 @@ internal static class SvgSceneTextCompiler
                     AdvanceInheritedAbsolutePositionState(absolutePositionState, svgTextSpan, childTrimLeadingWhitespace);
                     AdvanceInheritedRotationState(rotationState, svgTextSpan, childTrimLeadingWhitespace);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextSpan);
+                    PassWhitespace(svgTextSpan, childTrimLeadingWhitespace, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     break;
             }
         }
@@ -955,10 +959,10 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var drewTextPath = DrawTextPath(svgTextPath, ref currentX, ref currentY, useInitialPosition, viewport, ignoreAttributes, canvas, assetLoader, references);
+                    var trimsTextPath = trimLeadingWhitespace || previousEndedWithSpace;
+                    var drewTextPath = DrawTextPath(svgTextPath, ref currentX, ref currentY, useInitialPosition, trimsTextPath, viewport, ignoreAttributes, canvas, assetLoader, references);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextPath);
+                    PassWhitespace(svgTextPath, trimsTextPath, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     if (drewTextPath == TextPathRenderResult.MissingGeometry &&
                         ShouldAbortFollowingContentAfterFailedTextPath(contentNodeList, nodeIndex))
                     {
@@ -1074,7 +1078,7 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace || StartsPositionedTextChunk(svgTextSpan);
+                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace;
                     DrawTextBase(
                         svgTextSpan,
                         ref currentX,
@@ -1091,8 +1095,7 @@ internal static class SvgSceneTextCompiler
                     AdvanceInheritedAbsolutePositionState(absolutePositionState, svgTextSpan, childTrimLeadingWhitespace);
                     AdvanceInheritedRotationState(rotationState, svgTextSpan, childTrimLeadingWhitespace);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextSpan);
+                    PassWhitespace(svgTextSpan, childTrimLeadingWhitespace, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     break;
             }
         }
@@ -1226,24 +1229,6 @@ internal static class SvgSceneTextCompiler
     private static bool ShouldAbortFollowingContentAfterFailedTextPath(IReadOnlyList<ISvgNode> contentNodes, int index)
     {
         return HasRenderableTextContentAfter(contentNodes, index);
-    }
-
-    private static bool HasRenderableTextBaseSibling(IReadOnlyList<ISvgNode> contentNodes, int index, int step)
-    {
-        for (var i = index + step; i >= 0 && i < contentNodes.Count; i += step)
-        {
-            if (contentNodes[i] is SvgTextBase textBase)
-            {
-                return CanRenderTextSubtree(textBase);
-            }
-
-            if (!string.IsNullOrWhiteSpace(contentNodes[i].Content))
-            {
-                return false;
-            }
-        }
-
-        return false;
     }
 
     private static void DrawTextString(
@@ -2249,6 +2234,7 @@ internal static class SvgSceneTextCompiler
         ref float currentX,
         ref float currentY,
         bool useCurrentPositionOffset,
+        bool trimLeadingWhitespaceAtStart,
         SKRect viewport,
         DrawAttributes ignoreAttributes,
         SKCanvas canvas,
@@ -2267,7 +2253,7 @@ internal static class SvgSceneTextCompiler
             return TextPathRenderResult.MissingGeometry;
         }
 
-        if (!TryCollectTextPathRuns(svgTextPath, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs))
+        if (!TryCollectTextPathRuns(svgTextPath, trimLeadingWhitespaceAtStart, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs))
         {
             return TextPathRenderResult.NotRendered;
         }
@@ -2292,6 +2278,7 @@ internal static class SvgSceneTextCompiler
         ref float currentX,
         ref float currentY,
         bool useCurrentPositionOffset,
+        bool trimLeadingWhitespaceAtStart,
         SKRect viewport,
         ISvgAssetLoader assetLoader,
         SKPath path)
@@ -2306,7 +2293,7 @@ internal static class SvgSceneTextCompiler
             return TextPathRenderResult.MissingGeometry;
         }
 
-        if (!TryCollectTextPathRuns(svgTextPath, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs) || runs.Count == 0)
+        if (!TryCollectTextPathRuns(svgTextPath, trimLeadingWhitespaceAtStart, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs) || runs.Count == 0)
         {
             return TextPathRenderResult.NotRendered;
         }
@@ -2571,10 +2558,10 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var measuredTextPath = MeasureTextPath(svgTextPath, ref currentX, ref currentY, useInitialPosition, viewport, assetLoader, ref bounds);
+                    var trimsTextPath = trimLeadingWhitespace || previousEndedWithSpace;
+                    var measuredTextPath = MeasureTextPath(svgTextPath, ref currentX, ref currentY, useInitialPosition, trimsTextPath, viewport, assetLoader, ref bounds);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextPath);
+                    PassWhitespace(svgTextPath, trimsTextPath, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     if (measuredTextPath == TextPathRenderResult.MissingGeometry &&
                         ShouldAbortFollowingContentAfterFailedTextPath(contentNodeList, nodeIndex))
                     {
@@ -2656,7 +2643,7 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace || StartsPositionedTextChunk(svgTextSpan);
+                    var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace;
                     MeasureTextBase(
                         svgTextSpan,
                         ref currentX,
@@ -2670,8 +2657,7 @@ internal static class SvgSceneTextCompiler
                     AdvanceInheritedAbsolutePositionState(absolutePositionState, svgTextSpan, childTrimLeadingWhitespace);
                     AdvanceInheritedRotationState(rotationState, svgTextSpan, childTrimLeadingWhitespace);
                     useInitialPosition = false;
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = EndsWithCollapsedSpace(svgTextSpan);
+                    PassWhitespace(svgTextSpan, childTrimLeadingWhitespace, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                     break;
             }
         }
@@ -2707,6 +2693,7 @@ internal static class SvgSceneTextCompiler
         ref float currentX,
         ref float currentY,
         bool useCurrentPositionOffset,
+        bool trimLeadingWhitespaceAtStart,
         SKRect viewport,
         ISvgAssetLoader assetLoader,
         ref SKRect bounds)
@@ -2721,7 +2708,7 @@ internal static class SvgSceneTextCompiler
             return TextPathRenderResult.MissingGeometry;
         }
 
-        if (!TryCollectTextPathRuns(svgTextPath, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs) || runs.Count == 0)
+        if (!TryCollectTextPathRuns(svgTextPath, trimLeadingWhitespaceAtStart, viewport, IsTextReferenceRenderingEnabled(assetLoader), out var runs) || runs.Count == 0)
         {
             return TextPathRenderResult.NotRendered;
         }
@@ -4289,9 +4276,7 @@ internal static class SvgSceneTextCompiler
         {
             foreach (var child in element.Children)
             {
-                if (child is ISvgNode svgNode &&
-                    child is not ISvgDescriptiveElement &&
-                    child is not NonSvgElement)
+                if (child is ISvgNode svgNode && IsTextContent(svgNode))
                 {
                     yield return svgNode;
                 }
@@ -4301,14 +4286,30 @@ internal static class SvgSceneTextCompiler
         {
             foreach (var node in element.Nodes)
             {
-                if (node is NonSvgElement)
+                //was previously: only NonSvgElement was left out here, so the text of a title or a script was drawn
+                if (IsTextContent(node))
                 {
-                    continue;
+                    yield return node;
                 }
-
-                yield return node;
             }
         }
+    }
+
+    // SVG 1.1, 1.6: only text content elements put text on the canvas, and an a element inside one of them. The text
+    // of others, such as title, metadata, script or animate, is not drawn. An element the parser does not know is read
+    // as a tspan: altGlyph is one, and so is style, which is no text.
+    private static bool IsTextContent(ISvgNode node)
+    {
+        return node is not SvgElement or SvgTextBase or SvgAnchor or SvgUnknownElement { ElementName: not "style" };
+    }
+
+    // What a tref names gives all its character data, "including character data enclosed within additional markup"
+    // (SVG 1.1, 10.6).
+    private static IEnumerable<ISvgNode> GetReferencedNodes(SvgElement element)
+    {
+        return element.Nodes is { Count: > 0 } nodes
+            ? nodes.Where(static node => node is not NonSvgElement)
+            : element.Children.Where(static child => child is not (ISvgDescriptiveElement or NonSvgElement)).OfType<ISvgNode>();
     }
 
     private static bool TryDrawSequentialTextRuns(
@@ -4801,10 +4802,10 @@ internal static class SvgSceneTextCompiler
         return true;
     }
 
-    private static bool TryCollectTextPathRuns(SvgTextPath svgTextPath, SKRect viewport, bool textReferencesEnabled, out List<TextPathRun> runs)
+    private static bool TryCollectTextPathRuns(SvgTextPath svgTextPath, bool trimLeadingWhitespaceAtStart, SKRect viewport, bool textReferencesEnabled, out List<TextPathRun> runs)
     {
         runs = new List<TextPathRun>();
-        var trimLeadingWhitespace = true;
+        var trimLeadingWhitespace = trimLeadingWhitespaceAtStart; //was previously: true, so a space between the text before the path and the text on it was lost
         var previousEndedWithSpace = false;
         return TryCollectTextPathRuns(GetContentNodes(svgTextPath), svgTextPath, viewport, textReferencesEnabled, runs, ref trimLeadingWhitespace, ref previousEndedWithSpace) && runs.Count > 0;
     }
@@ -7741,17 +7742,18 @@ internal static class SvgSceneTextCompiler
             return value;
         }
 
-        var normalizedValue = trimTrailingWhitespace
-            ? (string.IsNullOrWhiteSpace(value)
-                ? value.Trim()
-                : trimLeadingWhitespace
-                    ? value.Trim()
-                    : value.TrimEnd())
-            : trimLeadingWhitespace
-                ? value.TrimStart()
-                : value;
+        //was previously: Trim() and its kin, which took a no-break or an ideographic space away as well
+        if (trimLeadingWhitespace)
+        {
+            value = value.TrimStart(' ');
+        }
 
-        return s_multipleSpaces.Replace(normalizedValue, " ");
+        if (trimTrailingWhitespace)
+        {
+            value = value.TrimEnd(' ');
+        }
+
+        return s_multipleSpaces.Replace(value, " ");
     }
 
     private static string PrepareResolvedContent(SvgTextBase svgTextBase, string value, bool trimLeadingWhitespace, bool previousEndedWithSpace)
@@ -8321,7 +8323,6 @@ internal static class SvgSceneTextCompiler
             return false;
         }
 
-        InjectCollapsedSiblingSpaces(svgTextBase, codepoints);
         ApplyExplicitPositionsToFlattenedRange(svgTextBase, codepoints, 0, codepoints.Count, viewport, assetLoader);
         return codepoints.Count > 0;
     }
@@ -8362,7 +8363,7 @@ internal static class SvgSceneTextCompiler
                         }
 
                         var childStart = codepoints.Count;
-                        var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace || StartsPositionedTextChunk(svgTextSpan);
+                        var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace;
                         var childPreviousEndedWithSpace = false;
                         if (!TryCollectFlattenedTextCodepoints(GetContentNodes(svgTextSpan), svgTextSpan, codepoints, ref childTrimLeadingWhitespace, ref childPreviousEndedWithSpace, viewport, assetLoader))
                         {
@@ -8450,56 +8451,6 @@ internal static class SvgSceneTextCompiler
         return true;
     }
 
-    private static void InjectCollapsedSiblingSpaces(SvgTextBase svgTextBase, List<FlattenedTextCodepoint> codepoints)
-    {
-        if (svgTextBase.SpaceHandling == XmlSpaceHandling.Preserve)
-        {
-            return;
-        }
-
-        var contentNodes = GetContentNodes(svgTextBase).ToList();
-        var insertionIndex = 0;
-        for (var nodeIndex = 0; nodeIndex < contentNodes.Count; nodeIndex++)
-        {
-            switch (contentNodes[nodeIndex])
-            {
-                case SvgTextBase childTextBase:
-                    insertionIndex += CountRenderedTextCodepoints(childTextBase, StartsPositionedTextChunk(childTextBase));
-                    break;
-
-                default:
-                    {
-                        var contentNode = contentNodes[nodeIndex];
-                        if (contentNode is SvgTextBase)
-                        {
-                            break;
-                        }
-
-                        if (!string.IsNullOrEmpty(contentNode.Content) &&
-                            string.IsNullOrWhiteSpace(contentNode.Content) &&
-                            HasRenderableTextBaseSibling(contentNodes, nodeIndex, -1) &&
-                            HasRenderableTextBaseSibling(contentNodes, nodeIndex, 1))
-                        {
-                            codepoints.Insert(insertionIndex++, new FlattenedTextCodepoint(svgTextBase, " "));
-                            break;
-                        }
-
-                        var prepared = PrepareText(
-                            svgTextBase,
-                            contentNode.Content,
-                            trimLeadingWhitespace: false,
-                            trimTrailingWhitespace: TrimsTrailingWhitespace(svgTextBase, contentNodes, nodeIndex));
-                        if (!string.IsNullOrEmpty(prepared))
-                        {
-                            insertionIndex += CountCodepoints(prepared);
-                        }
-
-                        break;
-                    }
-            }
-        }
-    }
-
     private static void ApplyExplicitPositionsToFlattenedRange(
         SvgTextBase svgTextBase,
         List<FlattenedTextCodepoint> codepoints,
@@ -8575,9 +8526,29 @@ internal static class SvgSceneTextCompiler
 
     private static int CountRenderedTextCodepoints(SvgTextBase svgTextBase, bool trimLeadingWhitespaceAtStart)
     {
+        return CountRenderedTextCodepoints(svgTextBase, trimLeadingWhitespaceAtStart, out _);
+    }
+
+    private static int CountRenderedTextCodepoints(SvgTextBase svgTextBase, bool trimLeadingWhitespaceAtStart, out bool endsWithSpace)
+    {
         var trimLeadingWhitespace = trimLeadingWhitespaceAtStart;
-        var previousEndedWithSpace = false;
-        return CountRenderedTextCodepoints(GetContentNodes(svgTextBase), svgTextBase, ref trimLeadingWhitespace, ref previousEndedWithSpace);
+        endsWithSpace = false;
+        return CountRenderedTextCodepoints(GetContentNodes(svgTextBase), svgTextBase, ref trimLeadingWhitespace, ref endsWithSpace);
+    }
+
+    // What a child element leaves for the text after it: an element of which nothing is left changes nothing. The
+    // result is the number of its codepoints.
+    //was previously: the space before an empty child element was forgotten, and one more was drawn after it
+    private static int PassWhitespace(SvgTextBase child, bool trimLeadingWhitespaceAtStart, ref bool trimLeadingWhitespace, ref bool previousEndedWithSpace)
+    {
+        var count = CountRenderedTextCodepoints(child, trimLeadingWhitespaceAtStart, out var endsWithSpace);
+        if (count > 0)
+        {
+            trimLeadingWhitespace = false;
+            previousEndedWithSpace = endsWithSpace;
+        }
+
+        return count;
     }
 
     private static int CountRenderedTextCodepoints(
@@ -8609,11 +8580,8 @@ internal static class SvgSceneTextCompiler
                             break;
                         }
 
-                        var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace || StartsPositionedTextChunk(svgTextSpan);
-                        var childPreviousEndedWithSpace = false;
-                        count += CountRenderedTextCodepoints(GetContentNodes(svgTextSpan), svgTextSpan, ref childTrimLeadingWhitespace, ref childPreviousEndedWithSpace);
-                        trimLeadingWhitespace = false;
-                        previousEndedWithSpace = childPreviousEndedWithSpace;
+                        var childTrimLeadingWhitespace = trimLeadingWhitespace || previousEndedWithSpace;
+                        count += PassWhitespace(svgTextSpan, childTrimLeadingWhitespace, ref trimLeadingWhitespace, ref previousEndedWithSpace);
                         break;
                     }
 
@@ -8640,9 +8608,12 @@ internal static class SvgSceneTextCompiler
                         break;
                     }
 
-                case SvgTextPath:
-                    trimLeadingWhitespace = false;
-                    previousEndedWithSpace = false;
+                case SvgTextPath svgTextPath:
+                    if (CanRenderTextSubtree(svgTextPath))
+                    {
+                        PassWhitespace(svgTextPath, trimLeadingWhitespace || previousEndedWithSpace, ref trimLeadingWhitespace, ref previousEndedWithSpace);
+                    }
+
                     break;
 
                 case not SvgTextBase:
@@ -8678,142 +8649,75 @@ internal static class SvgSceneTextCompiler
         return count;
     }
 
-    private static bool EndsWithCollapsedSpace(SvgElement element)
-    {
-        if (element is not SvgTextBase textBase)
-        {
-            return false;
-        }
-
-        var contentNodes = GetContentNodes(element).ToList();
-        for (var i = contentNodes.Count - 1; i >= 0; i--)
-        {
-            switch (contentNodes[i])
-            {
-                case SvgAnchor svgAnchor when CanRenderTextSubtree(svgAnchor) && EndsWithCollapsedSpace(svgAnchor):
-                    return true;
-
-                case SvgTextBase childTextBase when CanRenderTextSubtree(childTextBase) && EndsWithCollapsedSpace(childTextBase):
-                    return true;
-
-                case not SvgTextBase:
-                    if (string.IsNullOrEmpty(contentNodes[i].Content))
-                    {
-                        continue;
-                    }
-
-                    var text = PrepareText(
-                        textBase,
-                        contentNodes[i].Content,
-                        trimLeadingWhitespace: false,
-                        trimTrailingWhitespace: TrimsTrailingWhitespace(textBase, contentNodes, i));
-                    if (string.IsNullOrEmpty(text))
-                    {
-                        continue;
-                    }
-
-                    return text.EndsWith(" ", StringComparison.Ordinal);
-            }
-        }
-
-        return false;
-    }
-
     /// <summary>
-    /// Whether the white space at the end of a piece of text is left out. White space is collapsed over the whole
-    /// text element, so the space at the end of a child element stays when the text goes on after that element with
-    /// something other than white space. It is still left out before an element that begins a place of its own, as
-    /// that element leaves out the white space at its own start.
+    /// Whether the white space at the end of a piece of text is left out. White space is collapsed over the whole text
+    /// element (SVG 1.1, 10.15), so one space stays wherever text follows, in this element or after it, and the white
+    /// space at the start of what follows is left out then. An x, y, dx or dy of what follows changes nothing: the
+    /// values belong to the characters that are left.
     /// </summary>
-    //was previously: IsTerminalContentNode by itself, so the space at the end of a child element was always left out
-    // and "<tspan>Log </tspan><tspan>in</tspan>" was drawn as "Login"
+    //was previously: true at the end of every child element, so "<tspan>Log </tspan><tspan>in</tspan>" was drawn as "Login"
     private static bool TrimsTrailingWhitespace(SvgTextBase owner, IReadOnlyList<ISvgNode> contentNodes, int index)
-    {
-        return IsTerminalContentNode(contentNodes, index) && !IsFollowedByTextWithoutLeadingSpace(owner);
-    }
-
-    private static bool IsFollowedByTextWithoutLeadingSpace(SvgElement element)
-    {
-        for (var current = element; current is not null and not SvgText && current.Parent is SvgTextBase or SvgAnchor; current = current.Parent)
-        {
-            var siblings = GetContentNodes(current.Parent).ToList();
-            var position = siblings.FindIndex(node => ReferenceEquals(node, current));
-            if (position < 0)
-            {
-                // The style source of an a element is not one of its nodes; the text goes on after the a element.
-                continue;
-            }
-
-            for (var i = position + 1; i < siblings.Count; i++)
-            {
-                if (TryGetFirstCharacter(siblings[i], out var first, out var beginsOwnPlace))
-                {
-                    return !beginsOwnPlace && !char.IsWhiteSpace(first);
-                }
-            }
-        }
-
-        return false;
-    }
-
-    private static bool TryGetFirstCharacter(ISvgNode node, out char first, out bool beginsOwnPlace)
-    {
-        first = default;
-        beginsOwnPlace = false;
-        switch (node)
-        {
-            case SvgTextPath or SvgTextRef:
-                beginsOwnPlace = true;
-                return true;
-
-            case SvgTextBase or SvgAnchor:
-                var element = (SvgElement)node;
-                if (!CanRenderTextSubtree(element))
-                {
-                    return false;
-                }
-
-                foreach (var child in GetContentNodes(element))
-                {
-                    if (TryGetFirstCharacter(child, out first, out beginsOwnPlace))
-                    {
-                        beginsOwnPlace |= element is SvgTextBase textBase && StartsPositionedTextChunk(textBase);
-                        return true;
-                    }
-                }
-
-                return false;
-
-            case SvgElement:
-                return false;
-
-            default:
-                if (string.IsNullOrEmpty(node.Content))
-                {
-                    return false;
-                }
-
-                first = node.Content[0];
-                return true;
-        }
-    }
-
-    private static bool IsTerminalContentNode(IReadOnlyList<ISvgNode> contentNodes, int index)
     {
         for (var i = index + 1; i < contentNodes.Count; i++)
         {
-            if (contentNodes[i] is SvgTextBase textBase)
+            if (HasText(contentNodes[i], owner))
             {
                 return false;
             }
+        }
 
-            if (!string.IsNullOrEmpty(contentNodes[i].Content))
+        for (SvgElement current = owner; current is not null and not SvgText && current.Parent is SvgTextBase or SvgAnchor; current = current.Parent)
+        {
+            foreach (var sibling in GetContentNodesAfter(current))
             {
-                return false;
+                if (HasText(sibling, current.Parent))
+                {
+                    return false;
+                }
             }
         }
 
         return true;
+    }
+
+    // Nothing for the style source of an a element: it is not among the nodes of that element.
+    private static IEnumerable<ISvgNode> GetContentNodesAfter(SvgElement element)
+    {
+        if (element.Parent.Nodes is not { Count: > 0 } nodes)
+        {
+            return GetContentNodes(element.Parent).SkipWhile(node => !ReferenceEquals(node, element)).Skip(1);
+        }
+
+        var position = nodes.IndexOf(element);
+        return position < 0
+            ? Enumerable.Empty<ISvgNode>()
+            : Enumerable.Range(position + 1, nodes.Count - position - 1).Select(i => nodes[i]).Where(IsTextContent);
+    }
+
+    // Whether anything of the node is left when the white space around it is collapsed.
+    private static bool HasText(ISvgNode node, SvgElement parent)
+    {
+        switch (node)
+        {
+            case SvgTextRef svgTextRef:
+                return CanRenderTextSubtree(svgTextRef) &&
+                       TryResolveTextReferenceContent(svgTextRef, out var referencedText) &&
+                       IsText(referencedText, svgTextRef);
+
+            case SvgTextBase or SvgAnchor:
+                var element = (SvgElement)node;
+                return CanRenderTextSubtree(element) && GetContentNodes(element).Any(child => HasText(child, element));
+
+            default: // altGlyph and other unknown elements too: their text is drawn
+                return IsText(node.Content, parent);
+        }
+    }
+
+    private static bool IsText(string content, SvgElement parent)
+    {
+        return parent.SpaceHandling == XmlSpaceHandling.Preserve
+            ? !string.IsNullOrEmpty(content)
+            : !string.IsNullOrEmpty(content) && content.AsSpan().ContainsAnyExcept(s_whitespace);
     }
 
     private static bool TryResolveTextReferenceContent(SvgTextRef svgTextRef, out string content)
@@ -8848,7 +8752,7 @@ internal static class SvgSceneTextCompiler
             return false;
         }
 
-        foreach (var node in GetContentNodes(referencedElement))
+        foreach (var node in GetReferencedNodes(referencedElement))
         {
             switch (node)
             {
