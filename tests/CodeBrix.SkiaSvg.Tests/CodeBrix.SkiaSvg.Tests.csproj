@@ -17,7 +17,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.159.0" />
-    <PackageReference Include="CodeBrix.Imaging.ApacheLicenseForever" Version="1.0.340.453" />
+    <PackageReference Include="CodeBrix.Imaging.ApacheLicenseForever" Version="1.0.354.1340" />
   </ItemGroup>
 
   <ItemGroup>
