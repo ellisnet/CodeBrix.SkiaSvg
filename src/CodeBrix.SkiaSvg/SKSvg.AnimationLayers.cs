@@ -801,7 +801,7 @@ public partial class SKSvg
             return true;
         }
 
-        if (!node.IsRenderable)
+        if (node.IsDisplayNone || node.SuppressSubtreeRendering) //was previously: !node.IsRenderable, which left out the visible children of a hidden group too
         {
             return true;
         }
@@ -858,7 +858,7 @@ public partial class SKSvg
             canvas.SaveLayer(filter);
         }
 
-        if (node.LocalModel is { } localModel)
+        if (node.IsRenderable && node.LocalModel is { } localModel)
         {
             canvas.DrawPicture(localModel);
         }
@@ -872,6 +872,8 @@ public partial class SKSvg
             }
         }
 
+        // As in SvgSceneRenderer: the layers of filter and opacity end before the mask is drawn.
+        RestoreStaticFilterAndOpacity(canvas, node, enableOpacity, enableFilter);
         if (node.MaskNode is { } maskNode && node.MaskDstIn is { } maskDstIn && enableMask)
         {
             canvas.SaveLayer(maskDstIn);
@@ -879,7 +881,7 @@ public partial class SKSvg
             canvas.Restore();
         }
 
-        RestoreStaticNode(canvas, node, enableMask, enableOpacity, enableFilter);
+        RestoreStaticMaskAndState(canvas, node, enableMask);
         return true;
     }
 
@@ -890,6 +892,12 @@ public partial class SKSvg
         bool enableOpacity,
         bool enableFilter)
     {
+        RestoreStaticFilterAndOpacity(canvas, node, enableOpacity, enableFilter);
+        RestoreStaticMaskAndState(canvas, node, enableMask);
+    }
+
+    private static void RestoreStaticFilterAndOpacity(SKCanvas canvas, SvgSceneNode node, bool enableOpacity, bool enableFilter)
+    {
         if (node.Filter is not null && enableFilter)
         {
             canvas.Restore();
@@ -899,7 +907,10 @@ public partial class SKSvg
         {
             canvas.Restore();
         }
+    }
 
+    private static void RestoreStaticMaskAndState(SKCanvas canvas, SvgSceneNode node, bool enableMask)
+    {
         if (node.MaskNode is not null && enableMask)
         {
             canvas.Restore();

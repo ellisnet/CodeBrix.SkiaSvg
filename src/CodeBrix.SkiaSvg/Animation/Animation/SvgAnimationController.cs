@@ -7,6 +7,7 @@ using System.ComponentModel;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
+using CodeBrix.SkiaSvg.Model.Services;
 
 namespace CodeBrix.SkiaSvg; //Was previously: namespace Svg.Skia;
 
@@ -301,6 +302,7 @@ public sealed class SvgAnimationController : IDisposable
 
         var clone = SourceDocument.DeepCopy() as SvgDocument
             ?? throw new InvalidOperationException("Svg animation runtime requires SvgDocument.DeepCopy() to return SvgDocument.");
+        SvgExternalResources.Share(SourceDocument, clone);
 
         if (_bindings.Count == 0)
         {
@@ -576,7 +578,11 @@ public sealed class SvgAnimationController : IDisposable
 
         foreach (var animation in sourceDocument.Descendants().OfType<SvgAnimationElement>())
         {
-            var target = animation.TargetElement;
+            // The target has to be in the same document (SVG 1.1, 19.2.4).
+            //was previously: animation.TargetElement, which fetched another document that the link named
+            var target = animation.ReferencedElement is { } link
+                ? IsLocalLink(link, sourceDocument) ? SvgService.GetElementByLink(sourceDocument, link) : null
+                : animation.Parent;
             var attributeName = ResolveAttributeName(animation);
 
             if (target is null || string.IsNullOrWhiteSpace(attributeName))
@@ -588,6 +594,18 @@ public sealed class SvgAnimationController : IDisposable
         }
 
         return bindings;
+    }
+
+    // "#id", or the document's own address with a fragment.
+    private static bool IsLocalLink(Uri link, SvgDocument document)
+    {
+        var text = link.OriginalString.Trim();
+        var fragmentIndex = text.LastIndexOf('#');
+        return fragmentIndex == 0 ||
+               (fragmentIndex > 0 &&
+                document.BaseUri is { IsAbsoluteUri: true } baseUri &&
+                Uri.TryCreate(baseUri, text.Substring(0, fragmentIndex), out var address) &&
+                SvgExternalResources.IsAddressOf(address, document));
     }
 
     private void InvalidateFrameStateCache()
@@ -1539,7 +1557,9 @@ public sealed class SvgAnimationController : IDisposable
     {
         return binding.GetResolvedMotionSource(() =>
         {
-            if (animation.Children.OfType<SvgMPath>().FirstOrDefault()?.TargetPath?.PathData is { Count: > 0 } mpathData)
+            //was previously: SvgMPath.TargetPath, which fetches another document itself
+            var motionPath = animation.Children.OfType<SvgMPath>().FirstOrDefault();
+            if ((SvgService.GetElementByLink(motionPath?.OwnerDocument, motionPath?.ReferencedPath) as SvgPath)?.PathData is { Count: > 0 } mpathData)
             {
                 return new MotionSource(mpathData.ToString(), points: null);
             }

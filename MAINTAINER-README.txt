@@ -186,11 +186,24 @@ Common/LinuxTestGate.cs gate them:
 A pixel-comparison failure on Linux is therefore not automatically a
 regression; reproduce it on macOS before treating it as one.
 
-THE SKIP LIST - the Skip = "TODO" rows in resvgTests and W3CTestSuiteTests
-came from upstream as its list of cases that did not pass yet. When a change
-makes such a row pass at its threshold, remove its Skip in the same change, so
-that the row guards the fix from then on (rows that need macOS text
-rasterization stay gated by LinuxTestGate, not by Skip).
+THE SKIP LIST - a skipped row of resvgTests states the reason why its picture
+differs from the reference: SVG 2, undefined by the specification, a choice of
+the reference, another font. A new Skip there states its reason, never "TODO",
+and goes when a change makes the row pass at its threshold, so that the row
+guards the fix from then on (rows that need macOS text rasterization stay gated
+by LinuxTestGate, not by Skip). In W3CTestSuiteTests, Skip = "TODO" is
+upstream's list of cases that did not pass yet; the same holds when a change
+makes one pass. Many rows of that suite are compared with a Chrome picture
+(ChromeReference/W3C). Where Chrome departs from SVG 1.1 and from the picture
+of the suite itself, the row is skipped and says so, and SvgSuitePictureTests
+checks the rule instead.
+
+THE W3C SUITE ON LINUX - it is off there because many rows differ whatever the
+library does. It is still the only check of many features. After a change of
+the compiler or the filters run it in a copy of the repository with
+LinuxTestGate.SkipSuiteOnLinux made to do nothing, before and after the change,
+and compare the two lists and the error of each row: a row that is worse
+afterwards is a regression until it is explained.
 
 OWN FILTER RENDER TESTS - SvgFilterRenderingTests renders the documents in
 Assets/Svg/Filters (authored for this suite, no third-party content, no text)
@@ -248,9 +261,10 @@ Preserve both when editing; never fabricate a header on a genuinely new file.
 
 BEHAVIOR THAT DEPARTS FROM UPSTREAM inside a ported file is marked where it
 happens with a "//was previously: <upstream code or behavior>" comment, so a
-diff against Svg.Skia can be read line by line. The departures so far, all in
-the SVG filter compiler (SceneGraph/SvgSceneFilterContext.cs) and its drawing
-model (ShimSkiaSharp/SKImageFilter.cs):
+diff against Svg.Skia can be read line by line. Those of the text compiler, the
+structure and the invalid values are explained where they stand. In the SVG
+filter compiler (SceneGraph/SvgSceneFilterContext.cs) and its drawing model
+(ShimSkiaSharp/SKImageFilter.cs), among others:
   - feTurbulence stitchTiles="stitch" sets the noise shader's tile size to the
     primitive subregion (upstream: a TODO that left it empty, so stitch and
     noStitch compiled to the same shader).
@@ -278,6 +292,35 @@ model (ShimSkiaSharp/SKImageFilter.cs):
     thread-local depth guard stops a referenced element whose filter leads
     back to the same feImage from recursing without end.
 
+EXTERNAL RESOURCES (not filter-specific). What a document links to outside
+itself is fetched by Model/Services/SvgExternalResources.cs and nowhere else:
+pictures, SVG documents and elements of other documents. Departures from
+upstream, each marked "//was previously:":
+  - Pictures were fetched with WebRequest, any scheme it knows, and failures
+    went to Debug. Now: SKSvgSettings.EnableExternalResources, http, https and
+    file only, one time limit for a resource, and one Trace warning for an
+    address that could not be fetched.
+  - Elements of other documents were fetched by the parser
+    (SvgDocument.GetElementById(Uri), SvgMPath.TargetPath), which throws when
+    it cannot. Use SvgService.GetElementByLink; never call those members of
+    CodeBrix.SvgParse, nor SvgAnimationElement.TargetElement, with a link that
+    can lead outside the document.
+  - The state of a load (setting, failed addresses, fetched documents) belongs
+    to a document. A copy of a document, or one that was fetched for it, gets
+    the same state with SvgExternalResources.Share; every new way into the
+    compiler calls SvgExternalResources.Use.
+  - The public TryCompile and CreateModel methods begin a load of their own.
+    Inside a load the library calls TryCompileInLoad, so that an address that
+    does not answer is asked once.
+
+THE SIBLING - CodeBrix.GraphicsCore.Svg is this library on another drawing API,
+with other type names (its AGENT-README.txt has the rules) and otherwise the same
+code and the same tests. The two draw the same pictures: make every change in
+both. What differs on purpose is the engine: SkiaSharp calls a .NET stream from
+native code, where an exception of the stream ends the process, and its file
+stream keeps failures to itself. So ToPdf, ToXps and ToSvg write into memory
+first here (SKPictureExtensions).
+
 REFERENCE CYCLES (not filter-specific). A malformed or hostile document must
 never overflow the stack - that ends the host process and cannot be caught.
 Departures from upstream for this, each marked "//was previously:":
@@ -298,11 +341,14 @@ Departures from upstream for this, each marked "//was previously:":
     without end; this repository must never call them on a cyclic chain.
   - SvgSceneCompiler.CompileElementNode gives up on a subtree when the stack
     is nearly exhausted - the backstop for any cycle no specific guard sees.
-Already guarded upstream and kept: use (HasRecursiveReference), clip-path
-chains (the uris set in SvgSceneClipCompiler), masks (SvgSceneDocument's
-resolving-mask set), marker properties (HasRecursiveReference), filter href
-chains (GetLinkedFilter), external image/feImage documents (the references
-set). ReferenceCycleRenderingTests covers each kind with authored documents.
+  - SvgService.ElementReferencesUri (behind HasRecursiveReference) also ends
+    when the stack is nearly exhausted: it only keeps links to elements of its
+    own type, so it does not see every cycle.
+  - In a cycle of clip paths, masks or markers only the use that closes it is
+    left out; the ones up to it apply (upstream dropped the first one too).
+Already guarded upstream and kept: use, tref and textPath
+(HasRecursiveReference), filter href chains (GetLinkedFilter), external
+image/feImage documents (the references set). ReferenceCycleRenderingTests covers each kind with authored documents.
 
 externals/ - VENDORED UPSTREAM TEST CORPORA, not source code and not part of
 any package. Two third-party SVG suites (a resvg corpus under MPL-2.0 and the

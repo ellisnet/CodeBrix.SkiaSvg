@@ -8,7 +8,23 @@ namespace CodeBrix.SkiaSvg; //Was previously: namespace Svg.Skia;
 /// <summary>Provides extension methods for <see cref="SkiaSharp.SKPicture"/> rendering and export.</summary>
 public static class SKPictureExtensions
 {
-    /// <summary>Draws the picture onto the specified canvas with a background color and scale.</summary>
+    /// <summary>
+    /// The size of a picture that is drawn with the scale. A picture that does not begin at (0,0), which is one of a
+    /// document without a size and a viewBox, gets whole pixels, so that its last row and column are not lost.
+    /// </summary>
+    internal static (float Width, float Height) GetSize(SkiaSharp.SKRect cullRect, float scaleX, float scaleY)
+    {
+        var width = cullRect.Width * scaleX;
+        var height = cullRect.Height * scaleY;
+        return cullRect.Left == 0f && cullRect.Top == 0f
+            ? (width, height)
+            : (RoundUp(width), RoundUp(height));
+    }
+
+    // Not for a difference that is only the rounding of the multiplication.
+    private static float RoundUp(float value) => System.MathF.Ceiling(value - 0.001f);
+
+    /// <summary>Draws the picture onto the specified canvas with a background color and scale. The left top corner of its <see cref="SkiaSharp.SKPicture.CullRect"/> comes to (0,0) of the canvas.</summary>
     /// <param name="skPicture">The picture to draw.</param>
     /// <param name="background">The background color.</param>
     /// <param name="scaleX">The horizontal scale factor.</param>
@@ -19,6 +35,12 @@ public static class SKPictureExtensions
         skCanvas.Clear(background);
         skCanvas.Save();
         skCanvas.Scale(scaleX, scaleY);
+        var cullRect = skPicture.CullRect;
+        if (cullRect.Left != 0f || cullRect.Top != 0f)
+        {
+            //was previously: not moved, so what was left of or above (0,0) was cut off, and the rest stood too far right or down
+            skCanvas.Translate(-cullRect.Left, -cullRect.Top);
+        }
         skCanvas.DrawPicture(skPicture);
         skCanvas.Restore();
     }
@@ -34,8 +56,7 @@ public static class SKPictureExtensions
     /// <returns>The bitmap, or <c>null</c> if dimensions are invalid.</returns>
     public static SkiaSharp.SKBitmap ToBitmap(this SkiaSharp.SKPicture skPicture, SkiaSharp.SKColor background, float scaleX, float scaleY, SkiaSharp.SKColorType skColorType, SkiaSharp.SKAlphaType skAlphaType, SkiaSharp.SKColorSpace skColorSpace)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (!(width > 0) || !(height > 0))
         {
             return null;
@@ -82,18 +103,42 @@ public static class SKPictureExtensions
     /// <param name="background">The background color.</param>
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
-    /// <returns><c>true</c> if the SVG was written successfully; otherwise, <c>false</c>.</returns>
+    /// <returns><c>true</c> if the SVG was written successfully; otherwise (also when the file could not be opened), <c>false</c>.</returns>
+    /// <exception cref="IOException">The file could not be written completely, for example on a full disk.</exception>
     public static bool ToSvg(this SkiaSharp.SKPicture skPicture, string path, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
         }
-        using var skFileWStream = new SkiaSharp.SKFileWStream(path);
-        using var skCanvas = SkiaSharp.SKSvgCanvas.Create(SkiaSharp.SKRect.Create(0, 0, width, height), skFileWStream);
-        Draw(skPicture, background, scaleX, scaleY, skCanvas);
+        // Written in memory first, so that no half file is left and the return value says what happened.
+        //was previously: written straight into an SKFileWStream on the path, which keeps its failures to itself, so true came back when nothing was written
+        using var memory = new MemoryStream();
+        if (!ToSvg(skPicture, memory, background, scaleX, scaleY))
+        {
+            return false;
+        }
+        return TryWriteFile(path, memory);
+    }
+
+    // False when the file cannot be opened; an exception when it cannot take the whole document.
+    private static bool TryWriteFile(string path, MemoryStream document)
+    {
+        FileStream file;
+        try
+        {
+            file = File.Create(path);
+        }
+        catch (System.Exception exception) when (exception is IOException or System.UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        using (file)
+        {
+            document.WriteTo(file);
+        }
         return true;
     }
 
@@ -104,16 +149,22 @@ public static class SKPictureExtensions
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
     /// <returns><c>true</c> if the SVG was written successfully; otherwise, <c>false</c>.</returns>
+    /// <exception cref="System.Exception">The exception of the stream when it cannot take the document, for example an <see cref="IOException" />.</exception>
     public static bool ToSvg(this SkiaSharp.SKPicture skPicture, Stream stream, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
         }
-        using var skCanvas = SkiaSharp.SKSvgCanvas.Create(SkiaSharp.SKRect.Create(0, 0, width, height), stream);
-        Draw(skPicture, background, scaleX, scaleY, skCanvas);
+        // The canvas writes its last part when it is disposed, where an exception of the stream cannot come through.
+        //was previously: the canvas wrote straight into the stream, and true came back when the stream did not take it
+        using var memory = new MemoryStream();
+        using (var skCanvas = SkiaSharp.SKSvgCanvas.Create(SkiaSharp.SKRect.Create(0, 0, width, height), memory))
+        {
+            Draw(skPicture, background, scaleX, scaleY, skCanvas);
+        }
+        memory.WriteTo(stream);
         return true;
     }
 
@@ -123,21 +174,22 @@ public static class SKPictureExtensions
     /// <param name="background">The background color.</param>
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
-    /// <returns><c>true</c> if the PDF was written successfully; otherwise, <c>false</c>.</returns>
+    /// <returns><c>true</c> if the PDF was written successfully; otherwise (also when the file could not be opened), <c>false</c>.</returns>
+    /// <exception cref="IOException">The file could not be written completely, for example on a full disk.</exception>
     public static bool ToPdf(this SkiaSharp.SKPicture skPicture, string path, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
         }
-        using var skFileWStream = new SkiaSharp.SKFileWStream(path);
-        using var skDocument = SkiaSharp.SKDocument.CreatePdf(skFileWStream, SkiaSharp.SKDocument.DefaultRasterDpi);
-        using var skCanvas = skDocument.BeginPage(width, height);
-        Draw(skPicture, background, scaleX, scaleY, skCanvas);
-        skDocument.Close();
-        return true;
+        //was previously: written straight into an SKFileWStream on the path, which keeps its failures to itself, so true came back when nothing was written
+        using var memory = new MemoryStream();
+        if (!ToPdf(skPicture, memory, background, scaleX, scaleY))
+        {
+            return false;
+        }
+        return TryWriteFile(path, memory);
     }
 
     /// <summary>Exports the picture as PDF to the specified stream.</summary>
@@ -147,18 +199,24 @@ public static class SKPictureExtensions
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
     /// <returns><c>true</c> if the PDF was written successfully; otherwise, <c>false</c>.</returns>
+    /// <exception cref="System.Exception">The exception of the stream when it cannot take the document, for example an <see cref="IOException" />.</exception>
     public static bool ToPdf(this SkiaSharp.SKPicture skPicture, Stream stream, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
         }
-        using var skDocument = SkiaSharp.SKDocument.CreatePdf(stream, SkiaSharp.SKDocument.DefaultRasterDpi);
-        using var skCanvas = skDocument.BeginPage(width, height);
-        Draw(skPicture, background, scaleX, scaleY, skCanvas);
-        skDocument.Close();
+        // SkiaSharp calls the stream from native code, where an exception of the stream ends the process.
+        //was previously: the document wrote straight into the stream
+        using var memory = new MemoryStream();
+        using (var skDocument = SkiaSharp.SKDocument.CreatePdf(memory, SkiaSharp.SKDocument.DefaultRasterDpi))
+        {
+            using var skCanvas = skDocument.BeginPage(width, height);
+            Draw(skPicture, background, scaleX, scaleY, skCanvas);
+            skDocument.Close();
+        }
+        memory.WriteTo(stream);
         return true;
     }
 
@@ -171,8 +229,7 @@ public static class SKPictureExtensions
     /// <returns><c>true</c> if the XPS was written successfully; otherwise (also where Skia has no XPS backend - every platform but Windows), <c>false</c>.</returns>
     public static bool ToXps(this SkiaSharp.SKPicture skPicture, string path, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
@@ -195,15 +252,17 @@ public static class SKPictureExtensions
     /// <param name="scaleX">The horizontal scale factor.</param>
     /// <param name="scaleY">The vertical scale factor.</param>
     /// <returns><c>true</c> if the XPS was written successfully; otherwise (also where Skia has no XPS backend - every platform but Windows), <c>false</c>.</returns>
+    /// <exception cref="System.Exception">The exception of the stream when it cannot take the document, for example an <see cref="IOException" />.</exception>
     public static bool ToXps(this SkiaSharp.SKPicture skPicture, Stream stream, SkiaSharp.SKColor background, float scaleX, float scaleY)
     {
-        var width = skPicture.CullRect.Width * scaleX;
-        var height = skPicture.CullRect.Height * scaleY;
+        var (width, height) = GetSize(skPicture.CullRect, scaleX, scaleY);
         if (width <= 0 || height <= 0)
         {
             return false;
         }
-        using var skDocument = SkiaSharp.SKDocument.CreateXps(stream, SkiaSharp.SKDocument.DefaultRasterDpi);
+        // In memory first, for the same reason as in ToPdf.
+        using var memory = new MemoryStream();
+        using var skDocument = SkiaSharp.SKDocument.CreateXps(memory, SkiaSharp.SKDocument.DefaultRasterDpi);
         if (skDocument is null) //was previously: no check - SKDocument.CreateXps returns null where Skia has no XPS backend (everywhere but Windows), and BeginPage then threw
         {
             return false;
@@ -211,6 +270,7 @@ public static class SKPictureExtensions
         using var skCanvas = skDocument.BeginPage(width, height);
         Draw(skPicture, background, scaleX, scaleY, skCanvas);
         skDocument.Close();
+        memory.WriteTo(stream);
         return true;
     }
 }

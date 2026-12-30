@@ -40,6 +40,7 @@ SkiaSharp and HarfBuzzSharp are referenced as a matched pair, and their native a
 * Native composition layer decomposition for optimized animation
 * Pointer/mouse interaction dispatching
 * Custom typeface/font provider support
+* A setting that keeps documents from fetching what they link to (`SKSvgSettings.EnableExternalResources`), for SVGs from people the application does not know
 * Text shaping via HarfBuzz
 * Wireframe debug rendering
 * Many more...

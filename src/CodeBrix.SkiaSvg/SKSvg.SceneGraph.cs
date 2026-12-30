@@ -54,7 +54,7 @@ public partial class SKSvg
             return false;
         }
 
-        if (!SvgSceneRuntime.TryCompile(sourceDocument, AssetLoader, IgnoreAttributes, GetStandaloneViewport(), out var compiledSceneDocument))
+        if (!SvgSceneRuntime.TryCompileInLoad(sourceDocument, AssetLoader, IgnoreAttributes, GetStandaloneViewport(), out var compiledSceneDocument))
         {
             lock (Sync)
             {
@@ -320,7 +320,7 @@ public partial class SKSvg
                 return TryRebuildRetainedSceneGraphForCurrentDocument(currentDocument, out sceneDocument);
             }
 
-            var result = sceneDocument.ApplyMutation(targetElement, new[] { dirtyAttribute.AttributeName });
+            var result = SvgSceneCompiler.ApplyMutation(sceneDocument, targetElement, new[] { dirtyAttribute.AttributeName });
             if (!result.Succeeded)
             {
                 return TryRebuildRetainedSceneGraphForCurrentDocument(currentDocument, out sceneDocument);
@@ -334,7 +334,7 @@ public partial class SKSvg
                 return TryRebuildRetainedSceneGraphForCurrentDocument(currentDocument, out sceneDocument);
             }
 
-            var result = sceneDocument.ApplyMutation(targetElement, new[] { removedAttribute.AttributeName });
+            var result = SvgSceneCompiler.ApplyMutation(sceneDocument, targetElement, new[] { removedAttribute.AttributeName });
             if (!result.Succeeded)
             {
                 return TryRebuildRetainedSceneGraphForCurrentDocument(currentDocument, out sceneDocument);
@@ -348,7 +348,7 @@ public partial class SKSvg
     {
         DisableAnimationLayerCaching();
 
-        if (!SvgSceneRuntime.TryCompile(currentDocument, AssetLoader, IgnoreAttributes, GetStandaloneViewport(), out var compiledSceneDocument) ||
+        if (!SvgSceneRuntime.TryCompileInLoad(currentDocument, AssetLoader, IgnoreAttributes, GetStandaloneViewport(), out var compiledSceneDocument) ||
             compiledSceneDocument is null)
         {
             InvalidateRetainedSceneGraph();

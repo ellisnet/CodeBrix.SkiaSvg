@@ -33,6 +33,21 @@ public class SKSvgSettings
     /// <summary>Gets or sets a value indicating whether text reference elements are enabled.</summary>
     public bool EnableTextReferences { get; set; }
 
+    /// <summary>Gets or sets a value indicating whether a document may fetch what it links to outside itself.</summary>
+    /// <remarks>
+    /// <para>
+    /// This is about pictures, elements of other documents, fonts and style sheets that a document names by a web
+    /// address or a file. When <c>false</c>, none of them is fetched, and what needs them is left out, without an
+    /// exception. <c>data:</c> links and references inside the document work as before. The document the application
+    /// itself loads is not affected.
+    /// </para>
+    /// <para>
+    /// The default is <c>true</c>: the resources are fetched on the calling thread, during the load. Set it to
+    /// <c>false</c> before the load when the documents come from people the application does not know.
+    /// </para>
+    /// </remarks>
+    public bool EnableExternalResources { get; set; }
+
     /// <summary>Initializes a new instance of the <see cref="SKSvgSettings"/> class with default values.</summary>
     public SKSvgSettings()
     {
@@ -53,5 +68,6 @@ public class SKSvgSettings
         StandaloneViewport = null;
         EnableSvgFonts = true;
         EnableTextReferences = true;
+        EnableExternalResources = true;
     }
 }

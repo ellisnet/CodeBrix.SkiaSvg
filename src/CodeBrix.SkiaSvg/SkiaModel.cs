@@ -752,13 +752,14 @@ public partial class SkiaModel
                 }
             case PictureShader pictureShader:
                 {
-                    if (pictureShader.Src is null)
+                    if (pictureShader.Src is null || ToSKPicture(pictureShader.Src) is not { } picture)
                     {
-                        return null;
+                        return null; //was previously: a picture without content went on to Skia, which threw
                     }
 
-                    return SkiaSharp.SKShader.CreatePicture(
-                        ToSKPicture(pictureShader.Src),
+                    // Null when Skia can make no shader, for example of a tile of infinite size.
+                    //was previously: SKShader.CreatePicture, which throws then
+                    return picture.ToShader(
                         SkiaSharp.SKShaderTileMode.Repeat,
                         SkiaSharp.SKShaderTileMode.Repeat,
                         ToSKMatrix(pictureShader.LocalMatrix),
@@ -1047,7 +1048,7 @@ public partial class SkiaModel
                         ToSKImage(imageImageFilter.Image),
                         ToSKRect(imageImageFilter.Src),
                         ToSKRect(imageImageFilter.Dst),
-                        new SkiaSharp.SKSamplingOptions(SkiaSharp.SKCubicResampler.Mitchell));
+                        ToSKSamplingOptions(imageImageFilter.FilterQuality)); //was previously: always the Mitchell resampler, whatever the filter asked for
                 }
             case MatrixConvolutionImageFilter matrixConvolutionImageFilter:
                 {
@@ -1207,7 +1208,7 @@ public partial class SkiaModel
                         ? SkiaSharp.SKImageFilter.CreateSpotLitSpecular(
                             ToSKPoint3(spotLitSpecularImageFilter.Location),
                             ToSKPoint3(spotLitSpecularImageFilter.Target),
-                            spotLitSpecularImageFilter.Shininess,
+                            spotLitSpecularImageFilter.SpecularExponent, //was previously: spotLitSpecularImageFilter.Shininess
                             spotLitSpecularImageFilter.CutoffAngle,
                             ToSKColor(spotLitSpecularImageFilter.LightColor),
                             spotLitSpecularImageFilter.SurfaceScale,
@@ -1223,7 +1224,7 @@ public partial class SkiaModel
                             ToSKColor(spotLitSpecularImageFilter.LightColor),
                             spotLitSpecularImageFilter.SurfaceScale,
                             spotLitSpecularImageFilter.Ks,
-                            spotLitSpecularImageFilter.SpecularExponent,
+                            spotLitSpecularImageFilter.Shininess, //was previously: spotLitSpecularImageFilter.SpecularExponent
                             ToSKImageFilter(spotLitSpecularImageFilter.Input));
                 }
             case TileImageFilter tileImageFilter:
@@ -1357,6 +1358,13 @@ public partial class SkiaModel
             ? SkiaSharp.SKColor.Empty :
             ToSKColor(paint.Color.Value);
         var shader = ToSKShader(paint.Shader);
+        if (shader is null && paint.Shader is not null)
+        {
+            // Skia makes no shader of this one (an empty pattern): there is nothing to paint with.
+            //was previously: the paint was used without it, in its colour, which is black
+            color = SkiaSharp.SKColor.Empty;
+        }
+
         var colorFilter = ToSKColorFilter(paint.ColorFilter);
         var imageFilter = ToSKImageFilter(paint.ImageFilter);
         var pathEffect = ToSKPathEffect(paint.PathEffect);

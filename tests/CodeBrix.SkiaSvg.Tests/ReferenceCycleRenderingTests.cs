@@ -41,6 +41,20 @@ public class ReferenceCycleRenderingTests
         return count;
     }
 
+    [Fact]
+    public void marker_cycle_that_does_not_lead_back_to_the_first_marker_renders()
+    {
+        //Arrange
+        const string marker = "<marker id=\"{0}\" markerWidth=\"9\" markerHeight=\"9\" markerUnits=\"userSpaceOnUse\"><path d=\"M0 0H9V9H0Z\" marker-start=\"url(#{1})\" fill=\"#008000\"/></marker>";
+        var markers = string.Format(marker, "a", "b") + string.Format(marker, "b", "c") + string.Format(marker, "c", "b");
+
+        //Act
+        using var bitmap = Render(markers + "<path d=\"M50 50H90\" marker-start=\"url(#a)\"/><rect width=\"10\" height=\"10\" fill=\"#008000\"/>");
+
+        //Assert
+        Assert.True(CountGreenPixels(bitmap) >= 100, "the rest of the document is drawn");
+    }
+
     private static void AssertGradientCycleIsNeutralized(string body, string gradientId, string targetId)
     {
         var document = SvgDocument.FromSvg<SvgDocument>(Header + body + "</svg>");

@@ -282,7 +282,13 @@ public class SvgAnimationControllerTests
         Assert.Equal(50f, renderedDocument.ViewBox.Width, 3);
         Assert.Equal(50f, renderedDocument.ViewBox.Height, 3);
         Assert.Null(svg.HitTestTopmostElement(new SKPoint(65, 65)));
-        Assert.Equal("target", svg.HitTestTopmostElement(new SKPoint(25, 25))?.ID);
+
+        // The picture is as large as the viewBox, 50 by 50, so the square from 60 to 70 lies from 10 to 20.
+        //was previously: the target at (25, 25); the size was 100 by 100, the viewBox with its left and top added
+        Assert.Equal("target", svg.HitTestTopmostElement(new SKPoint(15, 15))?.ID);
+        Assert.Null(svg.HitTestTopmostElement(new SKPoint(25, 25)));
+        Assert.Equal(50f, svg.Model.CullRect.Width, 3);
+        Assert.Equal(50f, svg.Model.CullRect.Height, 3);
     }
 
     [Fact]
