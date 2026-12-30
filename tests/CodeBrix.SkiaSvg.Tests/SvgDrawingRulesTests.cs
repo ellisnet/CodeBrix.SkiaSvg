@@ -84,6 +84,65 @@ public class SvgDrawingRulesTests : SvgUnitTest
     }
 
     [Theory]
+    // positions on the child elements
+    [InlineData(
+        """<tspan x="0">I</tspan>I<tspan x="40">I</tspan>I<tspan x="80">I</tspan>""",
+        """<tspan x="0">I</tspan><tspan x="40">I</tspan><tspan x="80">I</tspan>""",
+        "",
+        5,
+        3)]
+    // a list of positions on the text element
+    [InlineData(
+        """<tspan>I</tspan>I<tspan>I</tspan>I<tspan>I</tspan>""",
+        """<tspan>I</tspan><tspan>I</tspan><tspan>I</tspan>""",
+        "x=\"0 20\"",
+        5,
+        3)]
+    public void text_between_two_child_elements_is_drawn(string body, string bodyWithoutIt, string attributes, int letters, int lettersWithoutIt)
+    {
+        //Arrange
+        const string Text = """<text y="50" font-family="Noto Sans" font-size="16" {0}>{1}</text>""";
+
+        //Act
+        using var bitmap = Draw(string.Format(Text, attributes, body));
+        using var bitmapWithoutIt = Draw(string.Format(Text, attributes, bodyWithoutIt));
+
+        //Assert: every letter has about the same ink, so the letters between the elements add theirs
+        var inkOfOne = CountInk(bitmapWithoutIt, 0, 100) / (double)lettersWithoutIt;
+        Assert.True(inkOfOne > 0);
+        Assert.True(CountInk(bitmap, 0, 100) / inkOfOne > letters - 0.75);
+    }
+
+    [Theory]
+    // the space at the end of a child element stays when text follows it
+    [InlineData("""<text x="5" y="50"><tspan>   Log   </tspan><tspan>in</tspan></text>""")]
+    [InlineData("""<text x="5" y="50"><tspan>Log </tspan>in</text>""")]
+    [InlineData("""<text x="5" y="50"><tspan>Log</tspan><tspan> </tspan><tspan>in</tspan></text>""")]
+    [InlineData("""<text x="5" y="50"><tspan><tspan>Log </tspan></tspan><tspan>in</tspan></text>""")]
+    [InlineData("""<text><tspan x="5" y="50">   Log   </tspan><tspan>in</tspan></text>""")]
+    // and is one space with the white space that follows it
+    [InlineData("""<text x="5" y="50"><tspan>Log </tspan> in</text>""")]
+    [InlineData("""<text x="5" y="50"><tspan>Log </tspan><tspan> in</tspan></text>""")]
+    [InlineData("""<text x="5" y="50"><tspan>   Log   </tspan>   <tspan>   in   </tspan>   </text>""")]
+    public void white_space_at_the_end_of_a_child_element_is_one_space_before_the_text_that_follows(string text)
+    {
+        //Arrange
+        const string Group = """<g font-family="Noto Sans" font-size="24">{0}</g>""";
+
+        //Act
+        using var bitmap = Draw(string.Format(Group, text));
+        using var oneSpace = Draw(string.Format(Group, """<text x="5" y="50">Log in</text>"""));
+        using var noSpace = Draw(string.Format(Group, """<text x="5" y="50">Login</text>"""));
+
+        //Assert: as wide as "Log in", which is wider than "Login" by the space
+        var (left, _, right, _) = Box(bitmap);
+        var expected = Box(oneSpace);
+        Assert.True(expected.Right - Box(noSpace).Right >= 4);
+        Assert.InRange(left, expected.Left - 1, expected.Left + 1);
+        Assert.InRange(right, expected.Right - 1, expected.Right + 1);
+    }
+
+    [Theory]
     [InlineData("letter-spacing=\"3\"")]
     [InlineData("word-spacing=\"3\"")]
     public void spacing_leaves_the_letters_of_an_arabic_word_joined(string spacing)

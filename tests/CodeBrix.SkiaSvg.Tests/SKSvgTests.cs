@@ -18,8 +18,11 @@ public class SKSvgTests : SvgUnitTest
     private static string GetActualPngPath(string name)
         => Path.Combine("..", "..", "..", "..", "Tests", name);
 
+    // The document names fonts that Windows does not have, so the picture depends on the fonts Windows puts in
+    // their place: it is the one this library draws on Windows 11, and the test says when that changes. The five
+    // letters that were once left out of it were an error of 0.017.
     [WindowsTheory]
-    [InlineData("Sign in", 0.04)]
+    [InlineData("Sign in", 0.005)] //was previously: 0.04, with the picture of upstream, which this library was 0.0398 away from
     public void Test(string name, double errorThreshold)
     {
         var svgPath = GetSvgPath($"{name}.svg");

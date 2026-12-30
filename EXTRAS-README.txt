@@ -80,8 +80,13 @@ LOOSE SAMPLE FILES
     tests/Tests/Sign in.svg
     tests/Tests/Sign in.png
 
-An SVG and its rendered PNG kept next to the test project as a visual
-reference. They are not referenced by any csproj and are not run by anything.
+An SVG and its rendered PNG kept next to the test project. No csproj lists
+them, but SKSvgTests.Test reads them by relative path, on Windows only: the
+document names fonts that Windows does not have, so the PNG is the picture
+this library draws on Windows 11 with the fonts Windows puts in their place.
+When a deliberate rendering change moves it, regenerate it with SKSvg.Save on
+a transparent background (EnableSvgFonts on, as the test does), look at it,
+and say why in the commit.
 
 
 ================================================================================
