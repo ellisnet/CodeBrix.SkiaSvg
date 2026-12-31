@@ -9,7 +9,29 @@ public abstract class SvgUnitTest
     protected static string GetFontsPath(string name)
         => Path.Combine("Assets", "Fonts", name);
 
+    // The registered fonts, and those of the system for everything else, the generic families included.
+    protected void SetTypefaceProvidersBesideSystemFonts(SKSvgSettings settings)
+    {
+        settings.EnableSystemFonts = true;
+        AddFonts(settings);
+    }
+
     protected void SetTypefaceProviders(SKSvgSettings settings)
+    {
+        AddFonts(settings);
+        if (settings.TypefaceProviders is { })
+        {
+            // The generic families, and the font of families that are not here, as in the resvg suite.
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("SedgwickAveDisplay-Regular.ttf")) { FamilyName = "fantasy" });
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("Yellowtail-Regular.ttf")) { FamilyName = "cursive" });
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("NotoMono-Regular.ttf")) { FamilyName = "monospace" });
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("NotoSerif-Regular.ttf")) { FamilyName = "serif" });
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("NotoSans-Bold.ttf")) { FamilyName = "sans-serif" });
+            settings.TypefaceProviders.Insert(0, new CustomTypefaceProvider(GetFontsPath("NotoSans-Regular.ttf")) { FamilyName = "sans-serif" });
+        }
+    }
+
+    private static void AddFonts(SKSvgSettings settings)
     {
         if (settings.TypefaceProviders is { })
         {

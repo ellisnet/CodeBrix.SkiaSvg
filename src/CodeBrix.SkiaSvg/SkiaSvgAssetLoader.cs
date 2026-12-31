@@ -55,7 +55,7 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
         EnsureTypefaceProviderCaches();
 
         var preferredTypeface = paintPreferredTypeface.Typeface;
-        var weight = _skiaModel.ToSKFontStyleWeight(preferredTypeface?.FontWeight ?? ShimSkiaSharp.SKFontStyleWeight.Normal);
+        var weight = GetWeight(preferredTypeface);
         var width = _skiaModel.ToSKFontStyleWidth(preferredTypeface?.FontWidth ?? ShimSkiaSharp.SKFontStyleWidth.Normal);
         var slant = _skiaModel.ToSKFontStyleSlant(preferredTypeface?.FontSlant ?? ShimSkiaSharp.SKFontStyleSlant.Upright);
         var preferredFamily = preferredTypeface?.FamilyName;
@@ -77,16 +77,7 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             var currentTypefaceText = text.Substring(currentTypefaceStartIndex, i - currentTypefaceStartIndex);
 
             ret.Add(new(currentTypefaceText, _skiaModel.GetTextAdvance(currentTypefaceText, runningPaint, runningFont),
-                runningFont.Typeface is null
-                    ? null
-                    : ShimSkiaSharp.SKTypeface.FromFamilyName(
-                        runningFont.Typeface.FamilyName,
-                        // SkiaSharp provides int properties here. Let's just assume our
-                        // ShimSkiaSharp defines the same values as SkiaSharp and convert directly
-                        (ShimSkiaSharp.SKFontStyleWeight)runningFont.Typeface.FontWeight,
-                        (ShimSkiaSharp.SKFontStyleWidth)runningFont.Typeface.FontWidth,
-                        (ShimSkiaSharp.SKFontStyleSlant)runningFont.Typeface.FontSlant)
-            ));
+                ToShimTypeface(runningFont.Typeface, weight, width, slant)));
         }
 
         for (; i < text.Length; i++)
@@ -173,7 +164,7 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
         }
 
         var preferredTypeface = paintPreferredTypeface.Typeface;
-        var preferredWeight = _skiaModel.ToSKFontStyleWeight(preferredTypeface?.FontWeight ?? ShimSkiaSharp.SKFontStyleWeight.Normal);
+        var preferredWeight = GetWeight(preferredTypeface);
         var preferredWidth = _skiaModel.ToSKFontStyleWidth(preferredTypeface?.FontWidth ?? ShimSkiaSharp.SKFontStyleWidth.Normal);
         var preferredSlant = _skiaModel.ToSKFontStyleSlant(preferredTypeface?.FontSlant ?? ShimSkiaSharp.SKFontStyleSlant.Upright);
         var preferredFamily = preferredTypeface?.FamilyName;
@@ -220,7 +211,7 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             var candidate = candidates[i];
             if (CanRenderAllCodepoints(candidate, codepoints))
             {
-                return ToShimTypeface(candidate);
+                return ToShimTypeface(candidate, preferredWeight, preferredWidth, preferredSlant);
             }
         }
 
@@ -301,7 +292,7 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
     private void EnsureTypefaceProviderCaches()
     {
         var providers = _skiaModel.Settings.TypefaceProviders;
-        var hash = ComputeTypefaceProviderHash(providers);
+        var hash = SkiaModel.ComputeTypefaceProviderHash(_skiaModel.Settings);
         if (!ReferenceEquals(providers, _providerStateList) || hash != _providerStateHash)
         {
             _providerStateList = providers;
@@ -309,41 +300,6 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             _matchCharacterCache.Clear();
             _providerTypefaceCache.Clear();
             ClearPaintCache();
-        }
-    }
-
-    private static int ComputeTypefaceProviderHash(IList<ITypefaceProvider> providers)
-    {
-        unchecked
-        {
-            var hash = 17;
-            if (providers is null)
-            {
-                return hash;
-            }
-
-            hash = (hash * 397) ^ providers.Count;
-            for (var i = 0; i < providers.Count; i++)
-            {
-                var provider = providers[i];
-                if (provider is null)
-                {
-                    continue;
-                }
-
-                hash = (hash * 397) ^ RuntimeHelpers.GetHashCode(provider);
-                hash = (hash * 397) ^ provider.GetHashCode();
-                if (provider is CustomTypefaceProvider custom)
-                {
-                    hash = (hash * 397) ^ (custom.Typeface?.Handle.GetHashCode() ?? 0);
-                }
-                else if (provider is FontManagerTypefaceProvider fontManagerProvider)
-                {
-                    hash = (hash * 397) ^ (fontManagerProvider.FontManager?.Handle.GetHashCode() ?? 0);
-                }
-            }
-
-            return hash;
         }
     }
 
@@ -444,7 +400,21 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             _matchCharacterCache.TryRemove(key, out _);
         }
 
-        var typeface = TryMatchCharacterFromCustomProviders(normalizedFamily, weight, width, slant, codepoint);
+        var registeredFonts = _skiaModel.RegisteredFonts;
+        var hasRegisteredFonts = registeredFonts.Any;
+        if (registeredFonts.AreTheOnlyFonts)
+        {
+            //was previously: a registered font counted only in exactly the style asked for, and the system had the rest
+            var registered = registeredFonts.FindForCharacter(normalizedFamily, weight, width, slant, codepoint);
+            _matchCharacterCache.TryAdd(key, registered);
+            TrimCachesIfNeeded();
+            return registered;
+        }
+
+        var typeface = hasRegisteredFonts && normalizedFamily is not null
+            ? registeredFonts.FindInFamilies(normalizedFamily, weight, width, slant, codepoint)
+            : null;
+        typeface ??= TryMatchCharacterFromCustomProviders(normalizedFamily, weight, width, slant, codepoint);
         if (typeface is null && normalizedFamily is not null)
         {
             foreach (var candidate in SkiaModel.EnumerateFontFamilyCandidates(normalizedFamily, browserCompatible: true))
@@ -521,6 +491,11 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             }
         }
 
+        if (typeface is null && hasRegisteredFonts)
+        {
+            typeface = registeredFonts.FindInAll(weight, width, slant, codepoint);
+        }
+
         if (typeface is null)
         {
             typeface = SkiaSharp.SKFontManager.Default.MatchCharacter(codepoint);
@@ -531,9 +506,30 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
             typeface = null;
         }
 
+        typeface = InsteadOfSystemFont(typeface, weight, width, slant, codepoint);
         _matchCharacterCache.TryAdd(key, typeface);
         TrimCachesIfNeeded();
         return typeface;
+    }
+
+    private SkiaSharp.SKTypeface InsteadOfSystemFont(
+        SkiaSharp.SKTypeface typeface,
+        SkiaSharp.SKFontStyleWeight weight,
+        SkiaSharp.SKFontStyleWidth width,
+        SkiaSharp.SKFontStyleSlant slant,
+        int codepoint)
+    {
+        var registered = _skiaModel.RegisteredFonts.InsteadOf(typeface, weight, width, slant);
+        return ReferenceEquals(registered, typeface) || CanRenderAllCodepoints(registered, [codepoint]) ? registered : typeface;
+    }
+
+    // A registered font can have a weight between those of the enumeration.
+    private SkiaSharp.SKFontStyleWeight GetWeight(ShimSkiaSharp.SKTypeface typeface)
+    {
+        var weight = typeface?.FontWeight ?? ShimSkiaSharp.SKFontStyleWeight.Normal;
+        return _skiaModel.RegisteredFonts.Any
+            ? (SkiaSharp.SKFontStyleWeight)weight
+            : _skiaModel.ToSKFontStyleWeight(weight);
     }
 
     private static bool IsGenericFamilyName(string familyName)
@@ -605,15 +601,36 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
         return true;
     }
 
-    private static ShimSkiaSharp.SKTypeface ToShimTypeface(SkiaSharp.SKTypeface typeface)
+    private ShimSkiaSharp.SKTypeface ToShimTypeface(
+        SkiaSharp.SKTypeface typeface,
+        SkiaSharp.SKFontStyleWeight weight,
+        SkiaSharp.SKFontStyleWidth width,
+        SkiaSharp.SKFontStyleSlant slant)
     {
-        return typeface is null || typeface.Handle == IntPtr.Zero
-            ? null
-            : ShimSkiaSharp.SKTypeface.FromFamilyName(
+        if (typeface is null || typeface.Handle == IntPtr.Zero)
+        {
+            return null;
+        }
+
+        // The style that was asked for, when it leads to the same registered face again: bold text in a face that is not
+        // bold is made bold when it is drawn (SkiaModel.ApplyTypefaceAdjustments).
+        if (_skiaModel.RegisteredFonts.Any &&
+            ReferenceEquals(_skiaModel.RegisteredFonts.FindInFamily(typeface.FamilyName, weight, width, slant), typeface))
+        {
+            return ShimSkiaSharp.SKTypeface.FromFamilyName(
                 typeface.FamilyName,
-                (ShimSkiaSharp.SKFontStyleWeight)typeface.FontWeight,
-                (ShimSkiaSharp.SKFontStyleWidth)typeface.FontWidth,
-                (ShimSkiaSharp.SKFontStyleSlant)typeface.FontSlant);
+                (ShimSkiaSharp.SKFontStyleWeight)weight,
+                (ShimSkiaSharp.SKFontStyleWidth)width,
+                (ShimSkiaSharp.SKFontStyleSlant)slant);
+        }
+
+        // SkiaSharp provides int properties here. Let's just assume our
+        // ShimSkiaSharp defines the same values as SkiaSharp and convert directly
+        return ShimSkiaSharp.SKTypeface.FromFamilyName(
+            typeface.FamilyName,
+            (ShimSkiaSharp.SKFontStyleWeight)typeface.FontWeight,
+            (ShimSkiaSharp.SKFontStyleWidth)typeface.FontWidth,
+            (ShimSkiaSharp.SKFontStyleSlant)typeface.FontSlant);
     }
 
     private SkiaSharp.SKTypeface GetProviderTypeface(

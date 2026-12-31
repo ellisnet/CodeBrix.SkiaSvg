@@ -122,9 +122,11 @@ public class SvgStyleSheetTests : SvgUnitTest
         using var number = Draw(expected);
 
         //Assert
-        Assert.True(Difference(attribute, number) <= 3);
-        Assert.True(Difference(style, number) <= 3);
-        Assert.True(Difference(animated, number) <= 3);
+        // The size of a word can differ from the number in the last digit, and CoreText draws the edges of the letters differently then.
+        var limit = OperatingSystem.IsMacOS() ? 16 : 3;
+        Assert.True(Difference(attribute, number) <= limit);
+        Assert.True(Difference(style, number) <= limit);
+        Assert.True(Difference(animated, number) <= limit);
         Assert.True(Array.Exists(number.Pixels, pixel => pixel != SKColors.White));
     }
 

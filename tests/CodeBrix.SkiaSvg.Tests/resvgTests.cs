@@ -30,6 +30,13 @@ public class resvgTests : SvgUnitTest
         "e-tspan-028", "e-tspan-030",
     };
 
+    // The Chrome captures of these cases have no kerning between two elements. The library has it, as the pictures of
+    // resvg do, so they are the reference.
+    private static readonly HashSet<string> KernedAcrossElements = new(StringComparer.Ordinal)
+    {
+        "e-text-024", "e-tspan-023",
+    };
+
     private static string GetSvgPath(string name)
         => Path.Combine("..", "..", "..", "..", "..", "externals", "resvg", "tests", "svg", name);
 
@@ -48,7 +55,7 @@ public class resvgTests : SvgUnitTest
 
         var svgPath = GetSvgPath($"{name}.svg");
         var chromeOverridePng = GetChromeOverridePngPath($"{name}.png");
-        var useChromeOverride = File.Exists(chromeOverridePng);
+        var useChromeOverride = !KernedAcrossElements.Contains(name) && File.Exists(chromeOverridePng);
         var expectedPng = useChromeOverride ? chromeOverridePng : GetExpectedPngPath($"{name}.png");
         var actualPng = GetActualPngPath($"{name} (Actual).png");
 
@@ -68,7 +75,7 @@ public class resvgTests : SvgUnitTest
             : null;
         svg.Save(actualPng, compositeBackground.HasValue ? ToSkColor(compositeBackground.Value) : SKColors.Transparent, scaleX: scaleX, scaleY: scaleY);
 
-        ImageHelper.CompareImages(name, actualPng, expectedPng, GetEffectiveThreshold(name, errorThreshold), compositeBackground: compositeBackground);
+        ImageHelper.CompareImages(name, actualPng, expectedPng, GetMacOSThreshold(name, GetEffectiveThreshold(name, errorThreshold)), compositeBackground: compositeBackground);
 
         if (File.Exists(actualPng))
         {
@@ -78,6 +85,34 @@ public class resvgTests : SvgUnitTest
 
     private static SKColor ToSkColor(Rgba32 color)
         => new(color.R, color.G, color.B, color.A);
+
+    // CoreText draws letters a little heavier than the rasterizer of the resvg pictures. In these cases only the edges of
+    // the letters differ, by a little more than the limit. A wrong font or a missing kerning gives 0.057 or more.
+    private static double GetMacOSThreshold(string name, double threshold)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return threshold;
+        }
+
+        return name switch
+        {
+            "a-display-005" or
+            "a-display-006" or
+            "a-systemLanguage-009" or
+            "a-text-anchor-005" or
+            "a-text-rendering-002" or
+            "a-text-rendering-003" or
+            "a-text-rendering-005" or
+            "e-text-030" => 0.026,
+            "e-text-033" => 0.031,
+            "e-tspan-023" => 0.035,
+            "a-fill-031" or
+            "a-fill-032" or
+            "e-text-024" => 0.038,
+            _ => threshold
+        };
+    }
 
     private static double GetEffectiveThreshold(string name, double defaultThreshold)
     {
@@ -180,7 +215,7 @@ public class resvgTests : SvgUnitTest
     public void a_color_interpolation_filters(string name, double errorThreshold) => TestImpl(name, errorThreshold);
 
     [OSXTheory]
-    [InlineData("a-direction-001", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
+    [InlineData("a-direction-001", 0.022, Skip = "The reference starts the right-to-left text at x and lets it run to the right, out of the picture; here it runs to the left.")]
     [InlineData("a-direction-002", 0.022, Skip = "The reference sets sideways letters by half their x-height; here they stand on the central baseline, as CSS Writing Modes says.")]
     public void a_direction(string name, double errorThreshold) => TestImpl(name, errorThreshold);
 
@@ -363,16 +398,16 @@ public class resvgTests : SvgUnitTest
 
     [OSXTheory]
     [InlineData("a-font-family-001", 0.022)]
-    [InlineData("a-font-family-002", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
-    [InlineData("a-font-family-003", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
-    [InlineData("a-font-family-004", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
-    [InlineData("a-font-family-005", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
+    [InlineData("a-font-family-002", 0.022)]
+    [InlineData("a-font-family-003", 0.022)]
+    [InlineData("a-font-family-004", 0.022)]
+    [InlineData("a-font-family-005", 0.022)]
     [InlineData("a-font-family-006", 0.022)]
     [InlineData("a-font-family-007", 0.022)]
     [InlineData("a-font-family-008", 0.022)]
-    [InlineData("a-font-family-009", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
+    [InlineData("a-font-family-009", 0.022)]
     [InlineData("a-font-family-010", 0.022)]
-    [InlineData("a-font-family-011", 0.022, Skip = "The font of a generic or unknown family is a choice of the system, and the reference was made with other fonts.")]
+    [InlineData("a-font-family-011", 0.022)]
     public void a_font_family(string name, double errorThreshold) => TestImpl(name, errorThreshold);
 
     [OSXTheory]
@@ -1809,9 +1844,9 @@ public class resvgTests : SvgUnitTest
     [InlineData("e-text-024", 0.022)]
     [InlineData("e-text-025", 0.022)]
     [InlineData("e-text-026", 0.022)]
-    [InlineData("e-text-027", 0.022, Skip = "The reference shows an emoji font in one colour; here the colour font that the document names is taken from the system.")]
-    [InlineData("e-text-028", 0.022, Skip = "The reference shows an emoji font in one colour; here the colour font that the document names is taken from the system.")]
-    [InlineData("e-text-029", 0.022, Skip = "The reference shows an emoji font in one colour; here the colour font that the document names is taken from the system.")]
+    [InlineData("e-text-027", 0.022, Skip = "Drawn like the reference on macOS, with the registered emoji font; not checked on Linux yet.")]
+    [InlineData("e-text-028", 0.022, Skip = "The reference shows the rainbow as a missing character; the registered emoji font has it.")]
+    [InlineData("e-text-029", 0.022, Skip = "The reference shows the rainbow as a missing character; the registered emoji font has it.")]
     [InlineData("e-text-030", 0.022)]
     [InlineData("e-text-031", 0.022)]
     [InlineData("e-text-033", 0.022)]

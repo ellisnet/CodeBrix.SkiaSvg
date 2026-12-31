@@ -39,7 +39,10 @@ public partial class SkiaModel
     public SkiaModel(SKSvgSettings settings)
     {
         Settings = settings;
+        RegisteredFonts = new RegisteredFonts(settings);
     }
+
+    internal RegisteredFonts RegisteredFonts { get; }
 
     /// <summary>Converts a shim <see cref="SKPoint"/> to a SkiaSharp point.</summary>
     /// <param name="point">The shim point.</param>
@@ -309,22 +312,24 @@ public partial class SkiaModel
     private void EnsureTypefaceProviderCaches()
     {
         var providers = Settings.TypefaceProviders;
-        var hash = ComputeTypefaceProviderHash(providers);
+        var hash = ComputeTypefaceProviderHash(Settings);
         if (!ReferenceEquals(providers, _providerStateList) || hash != _providerStateHash)
         {
             _providerStateList = providers;
             _providerStateHash = hash;
             _typefaceCache.Clear();
             _resolvedTypefaceCache.Clear();
+            RegisteredFonts.Clear();
             ClearPositionedTextCache();
         }
     }
 
-    private static int ComputeTypefaceProviderHash(IList<ITypefaceProvider> providers)
+    internal static int ComputeTypefaceProviderHash(SKSvgSettings settings)
     {
         unchecked
         {
-            var hash = 17;
+            var providers = settings.TypefaceProviders;
+            var hash = settings.EnableSystemFonts ? 18 : 17;
             if (providers is null)
             {
                 return hash;
@@ -344,6 +349,7 @@ public partial class SkiaModel
                 if (provider is CustomTypefaceProvider custom)
                 {
                     hash = (hash * 397) ^ (custom.Typeface?.Handle.GetHashCode() ?? 0);
+                    hash = (hash * 397) ^ (custom.FamilyName?.GetHashCode() ?? 0);
                 }
                 else if (provider is FontManagerTypefaceProvider fontManagerProvider)
                 {
@@ -474,7 +480,8 @@ public partial class SkiaModel
         var fontWidth = ToSKFontStyleWidth(typeface?.FontWidth ?? SKFontStyleWidth.Normal);
         var fontStyle = ToSKFontStyleSlant(typeface?.FontSlant ?? SKFontStyleSlant.Upright);
         var style = new SkiaSharp.SKFontStyle(fontWeight, fontWidth, fontStyle);
-        var cacheKey = new TypefaceKey(fontFamily, fontWeight, fontWidth, fontStyle);
+        var exactWeight = (SkiaSharp.SKFontStyleWeight)(typeface?.FontWeight ?? SKFontStyleWeight.Normal);
+        var cacheKey = new TypefaceKey(fontFamily, exactWeight, fontWidth, fontStyle);
 
         EnsureTypefaceProviderCaches();
 
@@ -488,9 +495,26 @@ public partial class SkiaModel
             _typefaceCache.TryRemove(cacheKey, out _);
         }
 
+        var hasRegisteredFonts = RegisteredFonts.Any;
+        if (RegisteredFonts.AreTheOnlyFonts)
+        {
+            //was previously: a registered font counted only in exactly the style asked for, and the system had the rest
+            var registered = RegisteredFonts.Find(fontFamily, exactWeight, fontWidth, fontStyle);
+            _typefaceCache.TryAdd(cacheKey, registered);
+            TrimTypefaceCachesIfNeeded();
+            return registered;
+        }
+
         const bool browserCompatibleFontFallback = true;
         foreach (var candidate in EnumerateFontFamilyCandidates(fontFamily, browserCompatibleFontFallback))
         {
+            if (hasRegisteredFonts && RegisteredFonts.FindInFamily(candidate, exactWeight, fontWidth, fontStyle) is { } registered)
+            {
+                _typefaceCache.TryAdd(cacheKey, registered);
+                TrimTypefaceCachesIfNeeded();
+                return registered;
+            }
+
             if (Settings.TypefaceProviders is { } && Settings.TypefaceProviders.Count > 0)
             {
                 foreach (var typefaceProvider in Settings.TypefaceProviders)
@@ -498,6 +522,7 @@ public partial class SkiaModel
                     var providerTypeface = typefaceProvider.FromFamilyName(candidate, fontWeight, fontWidth, fontStyle);
                     if (providerTypeface is { } && providerTypeface.Handle != IntPtr.Zero)
                     {
+                        providerTypeface = RegisteredFonts.InsteadOf(providerTypeface, exactWeight, fontWidth, fontStyle);
                         _typefaceCache.TryAdd(cacheKey, providerTypeface);
                         TrimTypefaceCachesIfNeeded();
                         return providerTypeface;
@@ -508,6 +533,7 @@ public partial class SkiaModel
             var resolved = ResolveTypeface(candidate, style);
             if (resolved is { } && resolved.Handle != IntPtr.Zero)
             {
+                resolved = RegisteredFonts.InsteadOf(resolved, exactWeight, fontWidth, fontStyle);
                 _typefaceCache.TryAdd(cacheKey, resolved);
                 TrimTypefaceCachesIfNeeded();
                 return resolved;
@@ -525,6 +551,7 @@ public partial class SkiaModel
                         var providerTypeface = typefaceProvider.FromFamilyName(candidate, fontWeight, fontWidth, fontStyle);
                         if (providerTypeface is { } && providerTypeface.Handle != IntPtr.Zero)
                         {
+                            providerTypeface = RegisteredFonts.InsteadOf(providerTypeface, exactWeight, fontWidth, fontStyle);
                             _typefaceCache.TryAdd(cacheKey, providerTypeface);
                             TrimTypefaceCachesIfNeeded();
                             return providerTypeface;
@@ -535,6 +562,7 @@ public partial class SkiaModel
                 var resolved = ResolveTypeface(candidate, style);
                 if (resolved is { } && resolved.Handle != IntPtr.Zero)
                 {
+                    resolved = RegisteredFonts.InsteadOf(resolved, exactWeight, fontWidth, fontStyle);
                     _typefaceCache.TryAdd(cacheKey, resolved);
                     TrimTypefaceCachesIfNeeded();
                     return resolved;
@@ -549,6 +577,7 @@ public partial class SkiaModel
                 var providerTypeface = typefaceProvider.FromFamilyName(SkiaSharp.SKTypeface.Default.FamilyName, fontWeight, fontWidth, fontStyle);
                 if (providerTypeface is { } && providerTypeface.Handle != IntPtr.Zero)
                 {
+                    providerTypeface = RegisteredFonts.InsteadOf(providerTypeface, exactWeight, fontWidth, fontStyle);
                     _typefaceCache.TryAdd(cacheKey, providerTypeface);
                     TrimTypefaceCachesIfNeeded();
                     return providerTypeface;
@@ -562,7 +591,7 @@ public partial class SkiaModel
             defaultTypeface = null;
         }
 
-        var fallback = defaultTypeface ?? SkiaSharp.SKTypeface.Default;
+        var fallback = RegisteredFonts.InsteadOf(defaultTypeface ?? SkiaSharp.SKTypeface.Default, exactWeight, fontWidth, fontStyle);
         _typefaceCache.TryAdd(cacheKey, fallback);
         TrimTypefaceCachesIfNeeded();
         return fallback;
@@ -1418,6 +1447,13 @@ public partial class SkiaModel
         }
 
         var desiredWeight = (int)ToSKFontStyleWeight(sourcePaint.Typeface.FontWeight);
+        if (RegisteredFonts.Any && (desiredWeight < 600 || targetFont.Typeface.FontWeight >= 600))
+        {
+            // The closest registered face can be a little lighter than asked for. As in browsers, only bold text is made
+            // bold, and only of a face that is not.
+            return;
+        }
+
         if (targetFont.Typeface.FontWeight < desiredWeight)
         {
             targetFont.Embolden = true;

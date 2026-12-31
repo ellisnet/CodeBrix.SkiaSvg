@@ -53,7 +53,8 @@ public class W3CTestSuiteTests : SvgUnitTest
         svg.Settings.StandaloneViewport = SkiaSharp.SKRect.Create(0f, 0f, 480f, 360f);
         if (!useBrowserCompatibleFonts)
         {
-            SetTypefaceProviders(svg.Settings);
+            // The references were drawn with fonts of the system wherever a document names none of the registered ones.
+            SetTypefaceProvidersBesideSystemFonts(svg.Settings);
         }
         using var __ = CreateSystemLanguageScope(name);
         using var _ = svg.Load(svgPath);

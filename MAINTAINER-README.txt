@@ -73,7 +73,8 @@ REPOSITORY LAYOUT
                                      editing extensions,
                                      CanvasCommandVisitorExtensions
       TypefaceProviders/             ITypefaceProvider + the three built-in
-                                     providers
+                                     providers; RegisteredFonts, the choice
+                                     among the fonts of the application
 
     tests/CodeBrix.SkiaSvg.Tests/    the xUnit v3 test project
       Common/                        SvgUnitTest base, ImageHelper,

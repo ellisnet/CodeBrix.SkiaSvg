@@ -22,7 +22,26 @@ public class SKSvgSettings
     public SkiaSharp.SKColorSpace Srgb { get; set; }
 
     /// <summary>Gets or sets the list of typeface providers used for font resolution.</summary>
+    /// <remarks>
+    /// As soon as it has a provider of the application, such as a <see cref="CustomTypefaceProvider"/>, the fonts of the
+    /// system are not used, unless <see cref="EnableSystemFonts"/> is <c>true</c>. Text then has the registered face of
+    /// its family with the closest style, or the first registered font when its family is not registered.
+    /// </remarks>
     public IList<ITypefaceProvider> TypefaceProviders { get; set; }
+
+    /// <summary>Gets or sets a value indicating whether the fonts of the system are used beside registered ones.</summary>
+    /// <remarks>
+    /// <para>
+    /// The default is <c>false</c>: an application that registers a font gets the same fonts on every machine. A family
+    /// or a character that no registered font has is reported by a warning of
+    /// <see cref="System.Diagnostics.Trace"/>, and the character is drawn as the sign of the font for a missing one.
+    /// </para>
+    /// <para>
+    /// When <c>true</c>, what the registered fonts do not have is looked for in the system. The setting has no effect
+    /// when no font is registered: the fonts of the system are used then. Set it before the load.
+    /// </para>
+    /// </remarks>
+    public bool EnableSystemFonts { get; set; }
 
     /// <summary>Gets or sets the standalone viewport rectangle, or <c>null</c> to use the document viewport.</summary>
     public SkiaSharp.SKRect? StandaloneViewport { get; set; }
@@ -65,6 +84,7 @@ public class SKSvgSettings
             new DefaultTypefaceProvider()
         };
 
+        EnableSystemFonts = false;
         StandaloneViewport = null;
         EnableSvgFonts = true;
         EnableTextReferences = true;
