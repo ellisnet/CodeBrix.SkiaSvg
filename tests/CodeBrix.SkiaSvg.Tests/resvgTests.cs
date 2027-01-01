@@ -1844,7 +1844,7 @@ public class resvgTests : SvgUnitTest
     [InlineData("e-text-024", 0.022)]
     [InlineData("e-text-025", 0.022)]
     [InlineData("e-text-026", 0.022)]
-    [InlineData("e-text-027", 0.022, Skip = "Drawn like the reference on macOS, with the registered emoji font; not checked on Linux yet.")]
+    [InlineData("e-text-027", 0.022)]
     [InlineData("e-text-028", 0.022, Skip = "The reference shows the rainbow as a missing character; the registered emoji font has it.")]
     [InlineData("e-text-029", 0.022, Skip = "The reference shows the rainbow as a missing character; the registered emoji font has it.")]
     [InlineData("e-text-030", 0.022)]
