@@ -90,26 +90,24 @@ public sealed class FontManagerTypefaceProvider : ITypefaceProvider
 
             foreach (var fontFamilyName in fontFamilyNames)
             {
-                var skFontStyleSet = skFontManager.GetFontStyles(fontFamilyName);
-                if (skFontStyleSet.Count > 0)
+                // MatchFamily answers null for a family that is not there.
+                //was previously: only when GetFontStyles had styles for the family, which goes through every installed font
+                skTypeface = skFontManager.MatchFamily(fontFamilyName, skFontStyle);
+                if (skTypeface is { })
                 {
-                    skTypeface = skFontManager.MatchFamily(fontFamilyName, skFontStyle);
-                    if (skTypeface is { })
+                    var requestedExplicitDefault = defaultName.Equals(fontFamilyName, StringComparison.OrdinalIgnoreCase);
+                    var resolvedRequestedFamily = skTypeface.FamilyName.Equals(fontFamilyName, StringComparison.OrdinalIgnoreCase);
+                    var resolvedExplicitDefault = defaultName.Equals(skTypeface.FamilyName, StringComparison.OrdinalIgnoreCase);
+                    var requestedGenericFamily = IsGenericFamilyName(fontFamilyName);
+                    if (!resolvedRequestedFamily &&
+                        !(requestedExplicitDefault && resolvedExplicitDefault) &&
+                        !(requestedGenericFamily && !resolvedExplicitDefault))
                     {
-                        var requestedExplicitDefault = defaultName.Equals(fontFamilyName, StringComparison.OrdinalIgnoreCase);
-                        var resolvedRequestedFamily = skTypeface.FamilyName.Equals(fontFamilyName, StringComparison.OrdinalIgnoreCase);
-                        var resolvedExplicitDefault = defaultName.Equals(skTypeface.FamilyName, StringComparison.OrdinalIgnoreCase);
-                        var requestedGenericFamily = IsGenericFamilyName(fontFamilyName);
-                        if (!resolvedRequestedFamily &&
-                            !(requestedExplicitDefault && resolvedExplicitDefault) &&
-                            !(requestedGenericFamily && !resolvedExplicitDefault))
-                        {
-                            skTypeface.Dispose();
-                            skTypeface = null;
-                            continue;
-                        }
-                        break;
+                        skTypeface.Dispose();
+                        skTypeface = null;
+                        continue;
                     }
+                    break;
                 }
             }
         }

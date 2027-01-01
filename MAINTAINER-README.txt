@@ -415,25 +415,6 @@ NOTES
     .github/copilot-instructions.md, .junie/guidelines.md) all point at
     README-INDEX.txt. Keep them in sync with the canonical family versions;
     they are not per-repo content.
-  - TO FIX IN A FUTURE VERSION - SVG text in a generic font family is slow
-    where many fonts are installed. On a Linux laptop with several hundred font
-    families, one card with three short texts in "sans-serif" took about half a
-    second to load, nine tenths of it in GetFontStyles (about 30 ms a call,
-    where MatchFamily takes about 1 ms). Two causes, both in the search and not
-    in the drawing:
-      1. SkiaSvgAssetLoader.GetProviderTypeface stores "nothing found" (null)
-         in _providerTypefaceCache, but the next lookup takes a stored null for
-         invalid, removes it and searches again. So every new character
-         searches again. A stored null has to count as an answer; only an entry
-         whose Handle is zero is invalid.
-      2. FontManagerTypefaceProvider.FromFamilyName calls GetFontStyles only to
-         see whether the family has any styles. MatchFamily alone, or an answer
-         that is kept for each family name, avoids the call.
-    Null is the usual answer for "sans-serif": where it resolves to the default
-    typeface, FromFamilyName rejects the match and the default is used later.
-    Keep that result when fixing the two causes, and check that replacing
-    FontManager or the list of providers still leads to a new search. The code
-    is the same in CodeBrix.SkiaSvg and CodeBrix.GraphicsCore.Svg: fix both.
 
 
 ================================================================================

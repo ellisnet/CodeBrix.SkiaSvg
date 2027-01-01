@@ -11,6 +11,7 @@ public interface ITypefaceProvider
     /// <summary>
     /// Returns a typeface matching the specified font family name and style, or <c>null</c> if no match is found.
     /// </summary>
+    /// <remarks>Each answer is kept, <c>null</c> too, and not asked for again until the list of providers or the hash code of a provider changes.</remarks>
     /// <param name="fontFamily">The font family name.</param>
     /// <param name="fontWeight">The desired font weight.</param>
     /// <param name="fontWidth">The desired font width.</param>

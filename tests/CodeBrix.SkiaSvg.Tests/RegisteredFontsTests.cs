@@ -282,6 +282,90 @@ public class RegisteredFontsTests : SvgUnitTest
         return family;
     }
 
+    [Fact]
+    public void provider_is_asked_once_for_a_family_that_it_does_not_have()
+    {
+        //Arrange
+        var one = new CountingProvider();
+        var many = new CountingProvider();
+
+        //Act
+        LoaderOf(one).FindTypefaces("a", Paint("No Such Family"));
+        LoaderOf(many).FindTypefaces("abcdefghijkl", Paint("No Such Family"));
+
+        //Assert
+        Assert.Equal(one.Asked, many.Asked);
+    }
+
+    [Fact]
+    public void provider_whose_hash_code_changes_is_asked_again()
+    {
+        //Arrange
+        var provider = new CountingProvider();
+        var loader = LoaderOf(provider);
+        loader.FindTypefaces("a", Paint("No Such Family"));
+        loader.FindTypefaces("b", Paint("No Such Family"));
+        var before = provider.Asked;
+        loader.FindTypefaces("c", Paint("No Such Family"));
+        var unchanged = provider.Asked - before;
+
+        //Act
+        provider.Version++;
+        loader.FindTypefaces("d", Paint("No Such Family"));
+
+        //Assert
+        Assert.True(provider.Asked - before - unchanged > unchanged);
+    }
+
+    [Fact]
+    public void provider_added_to_the_list_later_is_used()
+    {
+        //Arrange
+        var model = new SkiaModel(new SKSvgSettings { EnableSystemFonts = true });
+        var loader = new SkiaSvgAssetLoader(model);
+        using var typeface = SKTypeface.FromFile(GetFontsPath("NotoSerif-Regular.ttf"));
+        loader.FindTypefaces("Text", Paint("Brand"));
+
+        //Act
+        model.Settings.TypefaceProviders.Insert(0, new OwnProvider("Brand", typeface));
+        var span = Assert.Single(loader.FindTypefaces("Text", Paint("Brand")));
+
+        //Assert
+        Assert.Equal("Noto Serif", span.Typeface.FamilyName);
+    }
+
+    [Fact]
+    public void another_font_manager_leads_to_a_new_search()
+    {
+        //Arrange
+        var provider = new FontManagerTypefaceProvider();
+        var settings = new SKSvgSettings();
+        settings.TypefaceProviders.Clear();
+        settings.TypefaceProviders.Add(provider);
+        var before = SkiaModel.ComputeTypefaceProviderHash(settings);
+        using var other = SKFontManager.CreateDefault();
+
+        //Act
+        provider.FontManager = other;
+
+        //Assert
+        Assert.NotEqual(before, SkiaModel.ComputeTypefaceProviderHash(settings));
+    }
+
+    [Theory]
+    [InlineData("sans-serif")]
+    [InlineData("serif")]
+    [InlineData("monospace")]
+    [InlineData("No Such Family")]
+    public void font_manager_provider_never_answers_with_the_default_typeface_for_another_name(string family)
+    {
+        //Act
+        using var typeface = new FontManagerTypefaceProvider().FromFamilyName(family, SKFontStyleWeight.Normal, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright);
+
+        //Assert
+        Assert.NotEqual(SKTypeface.Default.FamilyName, typeface?.FamilyName);
+    }
+
     private static SKSvgSettings Settings(params string[] files)
     {
         var settings = new SKSvgSettings();
@@ -314,5 +398,29 @@ public class RegisteredFontsTests : SvgUnitTest
     {
         public SKTypeface FromFamilyName(string fontFamily, SKFontStyleWeight fontWeight, SKFontStyleWidth fontWidth, SKFontStyleSlant fontStyle) =>
             fontFamily == name ? typeface : null;
+    }
+
+    private static SkiaSvgAssetLoader LoaderOf(ITypefaceProvider provider)
+    {
+        var settings = new SKSvgSettings { EnableSystemFonts = true };
+        settings.TypefaceProviders.Insert(0, provider);
+        return new SkiaSvgAssetLoader(new SkiaModel(settings));
+    }
+
+    private sealed class CountingProvider : ITypefaceProvider
+    {
+        public int Asked { get; private set; }
+
+        public int Version { get; set; }
+
+        public SKTypeface FromFamilyName(string fontFamily, SKFontStyleWeight fontWeight, SKFontStyleWidth fontWidth, SKFontStyleSlant fontStyle)
+        {
+            Asked++;
+            return null;
+        }
+
+        public override int GetHashCode() => Version;
+
+        public override bool Equals(object obj) => ReferenceEquals(this, obj);
     }
 }

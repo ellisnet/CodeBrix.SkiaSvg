@@ -392,7 +392,9 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
         var key = new MatchCharacterKey(normalizedFamily, weight, width, slant, codepoint);
         if (_matchCharacterCache.TryGetValue(key, out var cached))
         {
-            if (cached is not null && cached.Handle != IntPtr.Zero)
+            // A stored null is an answer too: no font has the character. Only a disposed typeface is looked for again.
+            //was previously: a stored null was looked for again, so the same character searched the fonts each time
+            if (cached is null || cached.Handle != IntPtr.Zero)
             {
                 return cached;
             }
@@ -643,7 +645,9 @@ public partial class SkiaSvgAssetLoader : Model.ISvgAssetLoader, Model.ISvgTextR
         var key = new ProviderTypefaceKey(provider, familyName, weight, width, slant);
         if (_providerTypefaceCache.TryGetValue(key, out var cached))
         {
-            if (cached is not null && cached.Handle != IntPtr.Zero)
+            // A stored null is an answer too: the provider has no such family. Only a disposed typeface is looked for again.
+            //was previously: a stored null was looked for again, so each new character of a text searched the fonts anew
+            if (cached is null || cached.Handle != IntPtr.Zero)
             {
                 return cached;
             }
